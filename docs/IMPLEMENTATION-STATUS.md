@@ -1,5 +1,12 @@
 # Implementation status
 
+## 0.6.0 developer preview
+
+- Scoped INR supplier and customer statement comparison adds matched journals, date-specific totals and discrepancies to the Invoices workspace, REST API and stdio MCP. Twenty-two focused Linux accounting and MCP tests passed. The hosted statement browser scenario exercised file upload, exact differences, axe and desktop, tablet and mobile viewport widths. [Statement verification](https://github.com/saifmodan2006/FinTessera/actions/runs/47686294612)
+- Streamable HTTP uses the pinned MCP Python SDK in stateless mode on loopback, authenticates every request, and rejects untrusted hosts, origins and draft credentials. The official client exercised two concurrent managed tenants and credential revocation. [Protocol verification](https://github.com/saifmodan2006/FinTessera/actions/runs/47686621235)
+- Two tests covered the pinned Open Accountant reference import and content scanner. Both the actual pinned HTTPS download and local file import succeeded. The original MIT license is retained. The upstream Wilson tool remains unavailable. [External reference](EXTERNAL-SKILLS.md)
+- A separate ten-case close preparation holdout scored 9/10 in deterministic mode and rejected all three restricted requests. The ledger stayed unchanged. [Benchmark evidence](BENCHMARKS.md)
+
 ## Public 0.5.1 distribution patch
 
 - The patch was built from commit `2900822`. GitHub CI passed the fresh Docker production and PostgreSQL acceptance replay, Chromium, SDK and verification-action checks. All 70 ledger scenarios passed. Clean wheel and SDK installations passed on Linux, macOS and Windows. An anonymous download verified all 13 artifact hashes in the public release manifest. The downloaded wheel passed the clean CLI, pinned skill round-trip and stdio smoke, and the downloaded SDK passed a clean Node import. [Public release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.5.1) · [Release candidate CI](https://github.com/saifmodan2006/FinTessera/actions/runs/47674681853)

@@ -1,6 +1,6 @@
 # Installation profiles
 
-Use Python 3.12 for the local accounting service and Node.js 24 for the browser development tools and SDK. Verify every downloaded asset against `SHA256SUMS`. Synthetic books need no AI provider account. [GitHub release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.5.1)
+Use Python 3.12 for the local accounting service and Node.js 24 for the browser development tools and SDK. Verify every downloaded asset against `SHA256SUMS`. Synthetic books need no AI provider account. [GitHub releases](https://github.com/saifmodan2006/FinTessera/releases)
 
 | Profile | Install | Run |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Use Python 3.12 for the local accounting service and Node.js 24 for the browser 
 
 ## Workspace quick start
 
-    git clone --branch v0.5.1 --depth 1 https://github.com/saifmodan2006/FinTessera.git
+    git clone --branch v0.6.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
     cd FinTessera
     docker compose up -d --build --wait
 
@@ -29,7 +29,7 @@ The diagnostics leave the database unchanged, redact credentials, and return exi
 In an activated Python 3.12 virtual environment, run these commands against the extracted release source and wheel.
 
     python -m pip install -r requirements.lock
-    python -m pip install --no-deps ./fintessera-0.5.1-py3-none-any.whl
+    python -m pip install --no-deps ./fintessera-0.6.0-py3-none-any.whl
     fintessera demo
 
 For a local API session, set FINTESSERA_DEMO to 1 and run fintessera serve. In a second terminal set FINTESSERA_TOKEN to the documented synthetic reader credential before running fintessera reports. The FastAPI reference is available at [local OpenAPI docs](http://127.0.0.1:8088/docs).
@@ -40,8 +40,10 @@ Use a seeded database on the host where the stdio client runs. Generate settings
 
 Unpack the skills tarball and inspect a skill with `fintessera skills inspect trial-balance --root skills`. Supply that package's reviewed fingerprint and bundle version at installation. [MCP setup](MCP-PREVIEW.md) · [Agent and client compatibility](RELIABILITY-0.5.md)
 
+Use `fintessera mcp-http` for the optional loopback transport with a managed reader credential. The separately imported Open Accountant reference includes its original attribution and is for manual review. [Streamable HTTP](MCP-HTTP.md) · [External reference](EXTERNAL-SKILLS.md)
+
 ## JavaScript and TypeScript SDK
 
-    npm install ./fintessera-0.5.1.tgz
+    npm install ./fintessera-0.6.0.tgz
 
 Use [the SDK example](https://github.com/saifmodan2006/FinTessera/tree/main/packages/sdk) to connect to the loopback API. Local tarball installation is the supported preview path while npm registry publication is pending.

@@ -71,6 +71,7 @@ def main():
     if not args.evidence:
         for name in (f"golden-{version}.json", f"benchmark-{version}.json",
                      f"assistant-holdout-{version}.json", f"assistant-reliability-{version}.json",
+                     f"close-preparation-holdout-{version}.json",
                      f"assistant-deterministic-{version}.json", f"assistant-ollama-{version}.json",
                      f"assistant-compatible-{version}.json", f"erpnext-sandbox-{version}.json"):
             src = ROOT / "dist" / name

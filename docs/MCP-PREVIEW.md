@@ -23,3 +23,5 @@ The automated test verifies stdio initialization and tool invocation with the of
 The development branch adds `get_invoice_aging` with an explicit reporting date and direction, and `compare_purchase_documents` for normalized purchase orders, goods receipts and supplier invoices. Both use read-only workspace scope. [Aging guide](INVOICE-AGING.md) · [Three-way matching guide](THREE-WAY-MATCH.md)
 
 `reconcile_counterparty_statement` compares a supplied INR open-item statement against historical posted invoice balances under the same read-only scope. [Statement reconciliation](STATEMENT-RECONCILIATION.md)
+
+The 0.6.0 preview exposes these 21 reader tools over stdio and the optional local Streamable HTTP endpoint. The HTTP transport requires a managed reader credential and exposes only the read catalog. [HTTP setup](MCP-HTTP.md)

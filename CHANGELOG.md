@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 developer preview
+
+- Added historical supplier and customer open-item statement comparison with exact INR amounts, journal references and a statement fingerprint.
+- Added a managed-reader Streamable HTTP MCP endpoint on loopback. Stdio retains its separate opt-in draft scope.
+- Added checksum-pinned local and HTTPS import for the attributed Open Accountant Invoice Aging reference.
+- Included purchase document matching, invoice aging, setup diagnostics, ERPNext pagination, and connector conformance from the development branch.
+- Published a fresh independent close preparation evaluation.
+
 ## 0.5.1 distribution patch
 
 - Added SDK repository metadata required by npm trusted publishing.

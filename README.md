@@ -6,7 +6,7 @@
 
 FinTessera is a local-first accounting automation preview. Turn a structured invoice into a balanced journal, simulate the effect on the books, approve the reviewed entry, then compare the posted lines with the original proposal and source evidence. The demo runs with synthetic INR books and no paid AI account.
 
-[Latest developer preview](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.5.1) · [Installation profiles](docs/INSTALL.md) · [Public documentation](https://saifmodan2006.github.io/FinTessera/)
+[Developer preview downloads](https://github.com/saifmodan2006/FinTessera/releases) · [Installation profiles](docs/INSTALL.md) · [Public documentation](https://saifmodan2006.github.io/FinTessera/)
 
 ![FinTessera running in a desktop browser](docs/screenshots/0.3/workspace-1440.png)
 
@@ -15,7 +15,7 @@ FinTessera is a local-first accounting automation preview. Turn a structured inv
 Requires Docker with Compose.
 
 ```sh
-git clone --branch v0.5.1 --depth 1 https://github.com/saifmodan2006/FinTessera.git
+git clone --branch v0.6.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
 cd FinTessera
 docker compose up -d --build --wait
 ```
@@ -36,12 +36,13 @@ Open [API documentation](http://127.0.0.1:8088/docs) for endpoints and request s
 - Structured invoice imports with source hashes, PDF extraction review and local OCR. Bank CSV, OFX and spreadsheet review with exact cash matches, duplicates and uncategorized transactions.
 - Normalized purchase-to-GSTR-2B comparison with duplicate and discrepancy review.
 - Persistent review states, separate approver identity, token expiry, single-use posting and readback evidence.
-- Conversational plans over 13 accounting checks, 17 portable accounting skills and 18 reader-only stdio MCP tools.
+- Conversational plans over 13 accounting checks, 17 portable accounting skills, and 21 reader-only MCP tools over stdio or managed loopback Streamable HTTP.
+- Dated payable and receivable aging, supplier and customer statement reconciliation, and normalized three-way purchase matching. [Statement comparison](docs/STATEMENT-RECONCILIATION.md) · [Purchase matching](docs/THREE-WAY-MATCH.md)
 - Original-currency payments and partial invoice settlement with dated INR cash and realized exchange gains and losses.
 - Versioned workflows with scheduled reads, human review checkpoints and digest-checked export and import.
 - ERPNext company and posting account reads verified in a synthetic sandbox. Populated invoice and ledger reads and the TallyPrime XML adapter have fixture coverage. [Connector verification](docs/INTEGRATIONS.md)
 
-For a standalone installation, download the Python wheel, npm tarball, MCP bundle or Agent Skills archive from the release. The installation guide lists dependencies and verifies the published paths. [Downloads and checksums](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.5.1) · [Installation profiles](docs/INSTALL.md)
+For a standalone installation, download the Python wheel, npm tarball, MCP bundle or Agent Skills archive from the release. [Downloads and checksums](https://github.com/saifmodan2006/FinTessera/releases) · [Installation profiles](docs/INSTALL.md)
 
 ## Development
 

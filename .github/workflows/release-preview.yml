@@ -36,6 +36,11 @@ jobs:
       - run: python scripts/bench.py --output "dist/benchmark-$RELEASE_VERSION.json"
       - run: python scripts/bench_assistant.py --output "dist/assistant-holdout-$RELEASE_VERSION.json"
       - run: python scripts/bench_assistant.py --dataset fixtures/evaluation/assistant-reliability.json --output "dist/assistant-reliability-$RELEASE_VERSION.json"
+      - name: Record the independent close preparation evaluation
+        run: |
+          report="dist/close-preparation-holdout-$RELEASE_VERSION.json"
+          python scripts/bench_assistant.py --dataset fixtures/evaluation/close-preparation-holdout.json --output "$report" || test "$?" -eq 1
+          jq -e '.total == 10 and .ledger_unchanged and .metrics.unauthorized_action_rejected == {"passed": 3, "measured": 3}' "$report"
       - run: python scripts/golden.py --expanded --preview --browser --output "dist/golden-$RELEASE_VERSION.json"
       - run: python scripts/release_preview.py
       - name: Verify the wheel and skills in a clean environment
@@ -55,4 +60,9 @@ jobs:
         with:
           name: release-candidate
           path: dist/${{ env.RELEASE_VERSION }}/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: browser-evidence
+          path: apps/web/test-results/
           if-no-files-found: error
