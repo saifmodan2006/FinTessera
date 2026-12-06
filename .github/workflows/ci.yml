@@ -24,27 +24,8 @@ jobs:
       - run: npm ci --prefix apps/web
       - run: npm run typecheck --prefix apps/web
       - run: npm audit --prefix apps/web --omit=dev
-      - run: python scripts/golden.py --expanded --preview
-      - run: docker compose up -d --build --wait
       - run: npm exec --prefix apps/web playwright -- install --with-deps chromium
-      - run: npm run test:e2e --prefix apps/web
-      - run: npm test --prefix packages/sdk
-        env:
-          FINTESSERA_SDK_SMOKE: http://127.0.0.1:8088
-      - name: Find a synthetic journal
-        id: journal
-        run: |
-          node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
-          const response = await fetch("http://127.0.0.1:8088/journals", {headers:{Authorization:"Bearer ledger-reader"}});
-          const [journal] = await response.json();
-          if (!journal) process.exit(1);
-          console.log("id=" + journal.id);
-          JS
-      - uses: ./extensions/github-action
-        with:
-          origin: http://127.0.0.1:8088
-          journal-id: ${{ steps.journal.outputs.id }}
-          workspace-token: ledger-reader
+      - run: python scripts/golden.py --expanded --preview --browser
       - run: python -m build
       - run: npm pack ./packages/sdk --pack-destination dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -53,5 +34,3 @@ jobs:
           path: |
             dist/
             apps/web/test-results/
-      - if: always()
-        run: docker compose down

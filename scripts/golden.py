@@ -225,8 +225,8 @@ with sessions.begin() as db:
     revision = db.scalar(text("SELECT version_num FROM alembic_version"))
 assert original == migrated and migrated[0] > 0 and migrated[1] == migrated[2]
 assert inspect(engine).has_table("assistant_runs")
-print(json.dumps({"from": "0009_access_scopes", "to": revision, "preserved_line_count": migrated[0],
-                  "preserved_debits": migrated[1], "preserved_credits": migrated[2]}))
+print(json.dumps({"from": "0009_access_scopes", "to": revision, "preserved_line_count": int(migrated[0]),
+                  "preserved_debits": int(migrated[1]), "preserved_credits": int(migrated[2])}))
 """
     return json.loads(compose("exec", "-T", "api", "python", "-c", check, capture=True))
 
@@ -246,7 +246,10 @@ def main():
 
     def compose(*parts, capture=False):
         process = subprocess.run(["docker", "compose", "-p", project, *parts],
-                                 cwd=ROOT, env=env, check=True, capture_output=capture, text=True)
+                                 cwd=ROOT, env=env, capture_output=capture, text=True)
+        if process.returncode and process.stderr:
+            print(process.stderr.rstrip(), file=sys.stderr)
+        process.check_returncode()
         return process.stdout.strip() if capture else None
 
     started = time.perf_counter()
