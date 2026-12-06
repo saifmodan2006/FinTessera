@@ -209,8 +209,17 @@ button,a { touch-action:manipulation; }
 .command-menu ul { list-style:none; padding:0 16px; }
 .command-menu li { border-bottom:1px solid var(--line); }
 .command-menu li button { width:100%; }
-.public-docs { max-width:760px; padding:36px 24px; margin:auto; }
-.public-docs nav { margin-bottom:36px; }
+.public-docs { max-width:1080px; padding:32px 24px 64px; margin:auto; }
+.docs-product-nav { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+.docs-product-nav > a:first-child { font-size:1.15rem; font-weight:750; }
+.docs-intro { margin:42px 0 30px; max-width:66ch; }
+.docs-intro h1 { margin:0 0 10px; }
+.docs-layout { display:grid; grid-template-columns:200px minmax(0,1fr); gap:32px; align-items:start; }
+.docs-sections { display:grid; gap:10px; padding:16px 14px; border:1px solid var(--line); border-radius:5px; }
+.docs-sections a { display:block; padding:4px; }
+.docs-layout section { padding:2px 0 16px; margin:0 0 18px; border-bottom:1px solid var(--line); scroll-margin-top:12px; }
+.docs-layout h2 { margin-top:10px; }
 .public-docs pre { padding:16px; background:white; border:1px solid var(--line); overflow:auto; }
+@media (max-width:650px) { .docs-layout { grid-template-columns:minmax(0,1fr); gap:20px; } }
 @media(max-width:560px) { .command-button span { display:none; }
   .topbar > span:first-child { min-width:0; flex-wrap:wrap; } }

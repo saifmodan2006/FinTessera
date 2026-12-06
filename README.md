@@ -86,3 +86,5 @@ Open **Agents** to propose accounting checks, review the selected tools, and run
 ## 0.5 developer preview
 
 Use the [reliability and client setup guide](docs/RELIABILITY-0.5.md) for the lightweight installation, planner evaluation, skill pinning and MCP settings.
+
+[Installation profiles](docs/INSTALL.md) · [Documentation](docs/index.md) · [Contributor starting points](docs/CONTRIBUTOR-START.md)

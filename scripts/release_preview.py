@@ -1,5 +1,6 @@
 """Build local preview artifacts, checksums and dependency inventories."""
 
+from argparse import ArgumentParser
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -47,8 +48,13 @@ def manifest(out, version):
 
 
 def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, help="Write to a new directory to preserve earlier release artifacts")
+    parser.add_argument("--evidence", type=Path, action="append", default=[])
+    args = parser.parse_args()
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    target = ROOT / "dist" / version
+    target = args.output_dir or ROOT / "dist" / version
+    target = target.resolve()
     target.mkdir(parents=True, exist_ok=True)
     npm = shutil.which("npm.cmd") if sys.platform == "win32" else shutil.which("npm")
     if not npm:
@@ -67,6 +73,11 @@ def main():
         src = ROOT / "dist" / name
         if src.is_file():
             shutil.copyfile(src, target / name)
+    for source in args.evidence:
+        destination = target / source.name
+        if destination.exists():
+            raise SystemExit(f"Evidence filename already exists in release directory: {source.name}")
+        shutil.copyfile(source, destination)
     manifest(target, version)
     print(f"Prepared local preview artifacts at {target}")
 

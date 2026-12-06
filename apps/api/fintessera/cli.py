@@ -48,6 +48,7 @@ def main():
     tally.add_argument("--company", required=True)
     commands.add_parser("erpnext-invoices", help="Read one page of submitted INR ERPNext sales invoices")
     commands.add_parser("erpnext-companies", help="Discover the configured ERPNext company")
+    commands.add_parser("erpnext-accounts", help="Read one page of active posting accounts in the configured company")
     commands.add_parser("erpnext-ledger", help="Read one page of ERPNext general ledger entries")
     erp_readback = commands.add_parser("erpnext-verify-invoice", help="Read a submitted ERPNext invoice by exact external ID")
     erp_readback.add_argument("external_id")
@@ -108,14 +109,15 @@ def main():
             from .tally import ledger_export
             print(json.dumps(ledger_export(args.file, args.company), indent=2))
             return
-        if args.command in ("erpnext-invoices", "erpnext-companies", "erpnext-ledger", "erpnext-verify-invoice"):
+        if args.command in ("erpnext-invoices", "erpnext-companies", "erpnext-accounts",
+                            "erpnext-ledger", "erpnext-verify-invoice"):
             from .connectors import erpnext_from_env
             connector = erpnext_from_env()
             if args.command == "erpnext-verify-invoice":
                 print(connector.invoice_readback(args.external_id).model_dump_json(indent=2))
                 return
             read = {"erpnext-invoices": connector.invoices, "erpnext-companies": connector.companies,
-                    "erpnext-ledger": connector.general_ledger}[args.command]
+                    "erpnext-accounts": connector.accounts, "erpnext-ledger": connector.general_ledger}[args.command]
             print(json.dumps([item.model_dump(mode="json") for item in read()], indent=2))
             return
         if args.command == "mcp":

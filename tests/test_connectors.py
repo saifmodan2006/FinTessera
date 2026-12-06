@@ -86,3 +86,20 @@ def test_erpnext_exact_readback_retries_only_transient_reads():
     for rows in ([RECORD, RECORD], [{**RECORD, "name": "wrong"}]):
         with pytest.raises(LedgerError):
             adapter(lambda _: httpx.Response(200, json={"data": rows})).invoice_readback(RECORD["name"])
+
+
+def test_erpnext_active_posting_accounts_preserve_currency_and_company():
+    account = {"name": "Sales - R", "company": "Riverstone", "account_name": "Sales",
+               "root_type": "Income", "account_currency": "INR"}
+
+    def respond(request):
+        assert request.url.path == "/api/resource/Account"
+        assert json.loads(request.url.params["filters"]) == [
+            ["company", "=", "Riverstone"], ["disabled", "=", 0], ["is_group", "=", 0],
+        ]
+        return httpx.Response(200, json={"data": [account]})
+
+    [result] = adapter(respond).accounts()
+    assert (result.external_id, result.category, result.currency) == ("Sales - R", "revenue", "INR")
+    with pytest.raises(LedgerError):
+        adapter(lambda _: httpx.Response(200, json={"data": [{**account, "company": "Other"}]})).accounts()

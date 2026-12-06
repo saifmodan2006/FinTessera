@@ -32,6 +32,14 @@ class ExternalCompany(Input):
     default_currency: str
 
 
+class ExternalAccount(Input):
+    external_id: str
+    source_company: str
+    name: str
+    category: Literal["asset", "liability", "revenue", "expense", "equity"]
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+
+
 class ExternalLedgerEntry(Input):
     external_id: str
     source_company: str
@@ -52,7 +60,7 @@ def capabilities():
          "verification": "fixture tested"},
         {"id": "tallyprime-xml", "capabilities": ["local_ledger_master_export_read"],
          "verification": "XML export contract fixtures only"},
-        {"id": "erpnext", "capabilities": ["company_discovery", "submitted_sales_invoice_read", "active_general_ledger_read"],
+        {"id": "erpnext", "capabilities": ["company_discovery", "account_discovery", "submitted_sales_invoice_read", "active_general_ledger_read"],
          "verification": "HTTP contract fixtures only"},
     ]
 
@@ -104,6 +112,14 @@ class ERPNext:
         return self.read("Company", ["name", "default_currency"], [["name", "=", self.company]], "name asc",
                          lambda row: ExternalCompany(name=self.company_scope(row["name"]),
                                                      default_currency=row["default_currency"]))
+
+    def accounts(self):
+        return self.read("Account", ["name", "company", "account_name", "root_type", "account_currency"],
+                         [["company", "=", self.company], ["disabled", "=", 0], ["is_group", "=", 0]],
+                         "name asc", lambda row: ExternalAccount(
+                             external_id=row["name"], source_company=self.company_scope(row["company"]),
+                             name=row["account_name"], currency=row["account_currency"],
+                             category="revenue" if row["root_type"] == "Income" else row["root_type"].lower()))
 
     def general_ledger(self):
         companies = self.companies()

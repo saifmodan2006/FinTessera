@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -168,8 +169,66 @@ def rehearse_database(compose):
     assert restored == live and len(restored.split("|")) == 5
     lines, debits, credits, workflows, reviews = map(int, restored.split("|"))
     assert lines > 0 and debits == credits > 0 and workflows > 0 and reviews > 0
+    revision_query = (*db, "psql", *user, "-At", "-c", "SELECT version_num FROM alembic_version")
+    revision = compose(*revision_query, "fintessera", capture=True)
+    assert revision and compose(*revision_query, destination, capture=True) == revision
     return {"line_count": lines, "debits": debits, "credits": credits,
-            "workflows": workflows, "document_reviews": reviews, "status": "matched"}
+            "workflows": workflows, "document_reviews": reviews, "migration_revision": revision, "status": "matched"}
+
+
+def verify_browser(api, web):
+    import shutil
+
+    npm = shutil.which("npm.cmd" if sys.platform == "win32" else "npm")
+    node = shutil.which("node")
+    if not npm or not node:
+        raise RuntimeError("Node and npm are required for browser verification")
+    env = {**os.environ, "FINTESSERA_WEB_URL": web, "FINTESSERA_SDK_SMOKE": api}
+    started = time.perf_counter()
+    subprocess.run([npm, "run", "test:e2e", "--prefix", "apps/web"], cwd=ROOT, env=env, check=True)
+    browser_seconds = round(time.perf_counter() - started, 2)
+    subprocess.run([npm, "test", "--prefix", "packages/sdk"], cwd=ROOT, env=env, check=True)
+    journals = request(api, "/journals", token=READER)
+    action_env = {**env, "FINTESSERA_ORIGIN": api, "FINTESSERA_JOURNAL_ID": journals[0]["id"],
+                  "FINTESSERA_TOKEN": READER}
+    subprocess.run([node, str(ROOT / "extensions/github-action/verify.mjs")], cwd=ROOT, env=action_env, check=True)
+    return {"playwright": "passed", "seconds": browser_seconds, "sdk": "passed", "github_action_command": "passed"}
+
+
+def rehearse_upgrade(compose):
+    destination = "fintessera_upgrade_rehearsal"
+    compose("exec", "-T", "db", "createdb", "-U", "fintessera", destination)
+    check = """
+import json
+from pathlib import Path
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import func, inspect, select, text
+from sqlalchemy.engine import make_url
+from fintessera.db import database, get_url, migrate
+from fintessera import models
+from fintessera.demo import seed
+
+engine, sessions = database(make_url(get_url()).set(database="fintessera_upgrade_rehearsal"))
+config = Config()
+config.set_main_option("script_location", str(Path(models.__file__).parent / "migrations"))
+with engine.connect() as connection:
+    config.attributes["connection"] = connection
+    command.upgrade(config, "0009_access_scopes")
+assert not inspect(engine).has_table("assistant_runs")
+with sessions.begin() as db:
+    seed(db)
+    original = tuple(db.execute(select(func.count(), func.sum(models.Line.debit), func.sum(models.Line.credit))).one())
+migrate(engine)
+with sessions.begin() as db:
+    migrated = tuple(db.execute(select(func.count(), func.sum(models.Line.debit), func.sum(models.Line.credit))).one())
+    revision = db.scalar(text("SELECT version_num FROM alembic_version"))
+assert original == migrated and migrated[0] > 0 and migrated[1] == migrated[2]
+assert inspect(engine).has_table("assistant_runs")
+print(json.dumps({"from": "0009_access_scopes", "to": revision, "preserved_line_count": migrated[0],
+                  "preserved_debits": migrated[1], "preserved_credits": migrated[2]}))
+"""
+    return json.loads(compose("exec", "-T", "api", "python", "-c", check, capture=True))
 
 
 def main():
@@ -179,6 +238,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "golden-verification.json")
     parser.add_argument("--expanded", action="store_true", help="Check the new document, payment and workflow paths")
     parser.add_argument("--preview", action="store_true", help="Check 0.3 member, isolation, FX and scheduled paths")
+    parser.add_argument("--browser", action="store_true", help="Run browser and SDK checks against the isolated production build")
     args = parser.parse_args()
     project = f"fintessera-golden-{uuid4().hex[:8]}"
     env = {**os.environ, "FINTESSERA_API_PORT": str(args.api_port), "FINTESSERA_WEB_PORT": str(args.web_port)}
@@ -198,8 +258,11 @@ def main():
         if args.preview:
             from preview_checks import run as verify_preview
             result["preview"] = verify_preview(api, web, compose)
+            result["migration_rehearsal"] = rehearse_upgrade(compose)
         if args.expanded or args.preview:
             result["restore_rehearsal"] = rehearse_database(compose)
+        if args.browser:
+            result["browser"] = verify_browser(api, web)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"Acceptance passed in {time.perf_counter() - started:.2f}s. Evidence: {args.output}")

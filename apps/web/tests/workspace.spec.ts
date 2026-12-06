@@ -180,6 +180,17 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   await page.screenshot({path:testInfo.outputPath("workflow-checkpoints.png"), fullPage:true});
 });
 
+test("documents the standalone setup and exposes accessible mobile navigation", async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto("/docs");
+  await expect(page.getByRole("heading", {name: "Developer guide"})).toBeVisible();
+  await page.getByRole("navigation", {name: "On this page"}).getByRole("link", {name: "Agent Skills and MCP"}).click();
+  await expect(page).toHaveURL(/#agent-tools$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const audit = await new AxeBuilder({page}).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(audit.violations).toEqual([]);
+});
+
 test("finds foreign invoice tools from the keyboard and previews an exact dated quote", async ({page}, testInfo) => {
   await demo(page);
   await page.keyboard.press("Control+k");
