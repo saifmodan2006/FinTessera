@@ -51,8 +51,8 @@
 
 | Surface | Implemented | Open work |
 | --- | --- | --- |
-| Planning | Capability-scoped selection, bounded local dependency repair, original selection telemetry, restricted intent checks and deterministic fallback | Fresh live evaluations, date and document selection, approval-bound mutations |
+| Planning | Capability-scoped selection, bounded local dependency repair, original selection telemetry, restricted intent checks, deterministic fallback and a frozen holdout evaluated with a local model | Additional model evaluation, date and document selection, approval-bound mutations |
 | Skills and MCP | 17 portable skills, fingerprint-pinned install and removal, package checks, 18 default MCP read tools, six client configuration formats | Cross-bundle dependency resolution, arbitrary upstream skill imports and manual client-app smoke tests |
 | Workflow portability | Digest-checked export and preparer-authorized import with the existing independent review checkpoint | Cross-connector mapping and scheduled workflow migration |
-| Connectors | ERPNext fixture-tested company, invoice, ledger and exact invoice readback, TallyPrime XML fixtures, local CSV/OFX/XLSX | ERPNext sandbox, licensed TallyPrime and authorized cloud connector accounts |
-| Release | Local developer preview artifacts and CI candidate workflow | Public namespace ownership and publishing access, production review and statutory certification |
+| Connectors | ERPNext sandbox-verified company, account and empty invoice and ledger reads, fixture-tested populated invoice and ledger normalization and successful exact invoice readback, TallyPrime XML fixtures, local CSV/OFX/XLSX | Populated live ERPNext reads, licensed TallyPrime and authorized cloud connector accounts |
+| Release | Public GitHub prerelease, installable release artifacts and hosted documentation | Registry distribution, production review and statutory certification |

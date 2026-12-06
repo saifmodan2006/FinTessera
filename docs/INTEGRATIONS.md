@@ -8,7 +8,7 @@ Use the Bank reconciliation view or POST text/csv to /bank/import as a preparer.
 
 Configure FINTESSERA_ERPNEXT_ORIGIN, FINTESSERA_ERPNEXT_COMPANY, FINTESSERA_ERPNEXT_KEY, and FINTESSERA_ERPNEXT_SECRET with a read-only API user scoped to the configured company. Run fintessera erpnext-invoices. The connector fetches up to 100 recent submitted INR sales invoices, segmenting by company, excluding returns and preserving invoice IDs and tax totals. It emits normalized results to stdout. Scope credentials carefully and handle output as financial data.
 
-Verification is limited to HTTP contract fixtures. Validate the document fields and permissions of your specific ERPNext instance before use. [Frappe API reference](https://docs.frappe.io/framework/user/en/api/rest)
+Run `fintessera erpnext-accounts` to list active posting accounts for the configured company. An isolated ERPNext v16.62.0 sandbox verified scoped authentication, company discovery, normalization of 67 posting accounts, empty invoice and ledger queries, and a missing invoice response. Populated invoice and ledger results and successful exact invoice readback have fixture coverage. Validate the document fields and permissions of your specific ERPNext instance before use. [Sandbox results](erpnext-sandbox-v0.5.0.json) · [Frappe API reference](https://docs.frappe.io/framework/user/en/api/rest)
 
 ## Local MCP
 

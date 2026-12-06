@@ -1,0 +1,20 @@
+{
+  "sandbox_version": "ERPNext v16.62.0",
+  "company_fixture": "FinTessera Synthetic Sandbox",
+  "authentication": "invalid credentials rejected and scoped reader authenticated",
+  "company_discovery": "verified",
+  "normalized_active_posting_accounts": 67,
+  "account_categories": [
+    "asset",
+    "equity",
+    "expense",
+    "liability",
+    "revenue"
+  ],
+  "submitted_invoice_rows": 0,
+  "general_ledger_rows": 0,
+  "missing_invoice_readback": "404 verified",
+  "positive_invoice_and_ledger_normalization": "fixture tested",
+  "financial_writes": 0,
+  "verification_seconds": 1.65
+}
