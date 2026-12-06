@@ -169,11 +169,13 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   await page.getByLabel("Aging date").fill("2026-07-12");
   const aging = page.getByRole("region", {name:"Payable aging"});
   await expect(aging.getByRole("row", {name:new RegExp(agingSupplier)}).getByRole("cell").nth(2)).toHaveText("₹200.00");
+  await expect(aging.getByText("Total outstanding", {exact:true})).toBeVisible();
   const agingAudit = await new AxeBuilder({page}).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(agingAudit.violations).toEqual([]);
   for (const width of [1440, 820, 390]) {
     await page.setViewportSize({width, height:900});
     await expect(aging.getByRole("region", {name:"Counterparty table"})).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({path:testInfo.outputPath(`invoice-aging-${width}.png`), fullPage:true});
   }
   await page.setViewportSize({width:1440, height:900});

@@ -58,15 +58,19 @@ export function Invoices({ api, identity, version, review }: {
         <option value="all">All posted invoices</option><option value="purchase">Payables</option><option value="sale">Receivables</option>
       </select>
     </label>
-    {direction !== "all" && <section className="panel" aria-labelledby="invoice-aging-title">
+    {direction !== "all" && <section className="panel invoice-aging" aria-labelledby="invoice-aging-title">
       <div className="panel-heading"><h2 id="invoice-aging-title">{direction === "purchase" ? "Payable aging" : "Receivable aging"}</h2></div>
       <label className="report-date">Aging date<input type="date" value={agingDate} onChange={event => setAgingDate(event.target.value)} /></label>
-      {agingDate && <Resource<Aging> api={api} version={version} path={`/invoices/aging?${new URLSearchParams({ direction, as_of: agingDate })}`}>
-        {report => <Table headings={["Counterparty", ...agingColumns.map(([, label]) => label)]}
+      {agingDate && <Resource<Aging> key={`${direction}-${agingDate}-${version}`} api={api} version={version}
+        path={`/invoices/aging?${new URLSearchParams({ direction, as_of: agingDate })}`}>
+        {report => <>
+          <p className="net"><span>Total outstanding</span><strong>{money(report.outstanding_minor)}</strong></p>
+          <Table headings={["Counterparty", ...agingColumns.map(([, label]) => label)]}
           rows={report.parties.length ? [
             [<strong key="total">Total</strong>, ...agingColumns.map(([key]) => money(report[key]))],
             ...report.parties.map(party => [party.party, ...agingColumns.map(([key]) => money(party[key]))]),
-          ] : []} empty="No outstanding invoices on the selected date." />}
+          ] : []} empty="No outstanding invoices on the selected date." />
+        </>}
       </Resource>}
     </section>}
     {invoice && <section className="panel upload-panel"><form onSubmit={prepare}>
