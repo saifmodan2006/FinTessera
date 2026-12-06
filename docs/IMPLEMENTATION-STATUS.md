@@ -1,5 +1,11 @@
 # Implementation status
 
+## Public 0.5.1 distribution patch
+
+- The patch was built from commit `2900822`. GitHub CI passed the fresh Docker production and PostgreSQL acceptance replay, Chromium, SDK and verification-action checks. All 70 ledger scenarios passed. Clean wheel and SDK installations passed on Linux, macOS and Windows. An anonymous download verified all 13 asset hashes in the public release manifest. [Public release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.5.1) · [Release candidate CI](https://github.com/saifmodan2006/FinTessera/actions/runs/47674681853)
+
+- The GHCR release build passed installation, skills and stdio checks. The registry denied the push, and `0.5.0` was unavailable to anonymous registry clients. PyPI and npm publication require an account owner to set up their publishing access. [Distribution guide](REGISTRY-DISTRIBUTION.md)
+
 ## Post-release SDK work
 
 - The TypeScript SDK on `main` can read the connector catalog and trace dated trial-balance totals back to contributing journals. Three SDK tests passed against a loopback HTTP fixture and the running synthetic workspace. The integration test matched the report exactly at 5,445,000 paise in debits, reconciled the contributions to that total, and followed a journal to its verification evidence. This change is available from source on `main`.
