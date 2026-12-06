@@ -55,6 +55,10 @@
 
 - Eleven Linux connector tests passed. The new cases retrieved two exact fixture pages, checked scope and page bounds, and verified that HTTP 429 was surfaced without retry. The earlier sandbox receipt covers the original one-page readers.
 
+## Standalone connector development
+
+- The experimental sales invoice contract defines discovery, scoped paginated reads and exact ID readback. A local CSV example exposes two synthetic invoices and hashes the retained input. Four Linux tests passed for the example, covering exact paise totals, page boundaries, identifiers, negative readback and company scope.
+
 
 ## Local verification on 6 December 2026
 
