@@ -9,10 +9,12 @@ FinTessera connects source documents, accounting review, and verified journal en
 ## Start here
 
 - [Install the workspace, CLI, MCP, skills or SDK](INSTALL.html)
-- [Download the verified v0.5.1 release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.5.1)
+- [Download the developer preview](https://github.com/saifmodan2006/FinTessera/releases)
 - [Start the synthetic workspace](http://127.0.0.1:3017/workspace?demo=1) after installing locally
 - [Trace a verified journal](ARCHITECTURE.html)
 - [Set up an MCP client](MCP-PREVIEW.html) or [install a portable skill](RELIABILITY-0.5.html)
+- [Reconcile a supplier or customer statement](STATEMENT-RECONCILIATION.html)
+- [Configure local Streamable HTTP](MCP-HTTP.html) or [review the pinned external accounting skill](EXTERNAL-SKILLS.html)
 
 ## Build and contribute
 

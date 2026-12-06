@@ -59,7 +59,7 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         yield
         engine.dispose()
 
-    app = FastAPI(title="FinTessera", version="0.5.1", lifespan=lifespan)
+    app = FastAPI(title="FinTessera", version="0.6.0", lifespan=lifespan)
     bearer = HTTPBearer(auto_error=False)
     throttle = access.LoginThrottle()
 
