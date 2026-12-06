@@ -8,15 +8,24 @@ import { Resource, Table } from "./workspace";
 
 type InvoiceBalance = {
   id: string; number: string; party: string; direction: "purchase" | "sale";
-  booked: string; total: number; paid: number; remaining: number;
+  booked: string; due?: string; total: number; paid: number; remaining: number;
   fx?: { rate: { currency: string }; original_precision: number };
 };
+
+const agingColumns = [
+  ["current", "Current"], ["overdue_1_30", "1–30 days"], ["overdue_31_60", "31–60 days"],
+  ["overdue_61_90", "61–90 days"], ["overdue_91_plus", "91+ days"],
+  ["unknown_due", "No due date"], ["outstanding_minor", "Outstanding"],
+] as const;
+type AgingAmounts = Record<(typeof agingColumns)[number][0], number>;
+type Aging = AgingAmounts & { parties: (AgingAmounts & { party: string })[] };
 
 export function Invoices({ api, identity, version, review }: {
   api: Api; identity: WorkspaceIdentity; version: number; review: (run: Run) => void;
 }) {
   const [direction, setDirection] = useState("all");
   const [invoice, setInvoice] = useState<InvoiceBalance>();
+  const [agingDate, setAgingDate] = useState("");
   const [paymentUnit, setPaymentUnit] = useState("foreign");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
@@ -49,6 +58,17 @@ export function Invoices({ api, identity, version, review }: {
         <option value="all">All posted invoices</option><option value="purchase">Payables</option><option value="sale">Receivables</option>
       </select>
     </label>
+    {direction !== "all" && <section className="panel" aria-labelledby="invoice-aging-title">
+      <div className="panel-heading"><h2 id="invoice-aging-title">{direction === "purchase" ? "Payable aging" : "Receivable aging"}</h2></div>
+      <label className="report-date">Aging date<input type="date" value={agingDate} onChange={event => setAgingDate(event.target.value)} /></label>
+      {agingDate && <Resource<Aging> api={api} version={version} path={`/invoices/aging?${new URLSearchParams({ direction, as_of: agingDate })}`}>
+        {report => <Table headings={["Counterparty", ...agingColumns.map(([, label]) => label)]}
+          rows={report.parties.length ? [
+            [<strong key="total">Total</strong>, ...agingColumns.map(([key]) => money(report[key]))],
+            ...report.parties.map(party => [party.party, ...agingColumns.map(([key]) => money(party[key]))]),
+          ] : []} empty="No outstanding invoices on the selected date." />}
+      </Resource>}
+    </section>}
     {invoice && <section className="panel upload-panel"><form onSubmit={prepare}>
       <h2>Allocate a payment</h2>
       <p>{invoice.number} · {invoice.party} · {money(invoice.remaining)} remaining</p>
@@ -65,10 +85,10 @@ export function Invoices({ api, identity, version, review }: {
     <section className="panel">
       <div className="panel-heading"><h2>Posted invoices</h2></div>
       <Resource<InvoiceBalance[]> api={api} path="/invoices" version={version}>{items =>
-        <Table headings={["Invoice", "Counterparty", "Type", "Total", "Paid", "Outstanding", "Action"]}
+        <Table headings={["Invoice", "Counterparty", "Type", "Due date", "Total", "Paid", "Outstanding", "Action"]}
           rows={items.filter(item => direction === "all" || item.direction === direction).map(item => [
             item.number, item.party, item.direction === "purchase" ? "Payable" : "Receivable",
-            money(item.total), money(item.paid), money(item.remaining),
+            item.due ?? "—", money(item.total), money(item.paid), money(item.remaining),
             identity.role === "preparer" && item.remaining > 0
               ? <button className="button" type="button" key={item.id} onClick={() => {
                 setError(""); setPaymentUnit("foreign"); setInvoice(item);

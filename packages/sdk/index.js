@@ -38,6 +38,9 @@ export class FinTessera {
     return this.#request(`/reports/evidence${query}`);
   }
   invoices() { return this.#request("/invoices"); }
+  invoiceAging(direction, asOf) {
+    return this.#request(`/invoices/aging?${new URLSearchParams({ direction, as_of: asOf })}`);
+  }
   exceptions() { return this.#request("/exceptions"); }
   connectors() { return this.#request("/connectors"); }
   assistantProviders() { return this.#request("/assistant/providers"); }

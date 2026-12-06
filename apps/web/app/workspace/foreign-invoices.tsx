@@ -34,6 +34,7 @@ export function ForeignInvoices({ api, identity, review }: {
     setQuote(undefined);
     setApprovedFields(undefined);
     const fields = Object.fromEntries(new FormData(event.currentTarget));
+    if (!fields.due) delete fields.due;
     void perform(async () => {
       const result = await api<Quote>("/fx/quote", json({
         booked: fields.booked, currency: fields.currency, amount: fields.amount,
@@ -70,6 +71,7 @@ export function ForeignInvoices({ api, identity, review }: {
         <label>Invoice direction<select name="direction"><option value="purchase">Purchase</option><option value="sale">Sale</option></select></label>
         <label>Invoice number<input name="number" maxLength={80} required /></label>
         <label>Counterparty<input name="party" maxLength={80} required /></label>
+        <label>Due date (optional)<input name="due" type="date" /></label>
       </>}
       <label>Invoice date<input name="booked" type="date" required /></label>
       <label htmlFor="invoice-currency">Invoice currency</label><select id="invoice-currency" name="currency">{codes.map(code => <option key={code}>{code}</option>)}</select>

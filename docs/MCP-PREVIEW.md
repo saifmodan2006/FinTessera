@@ -19,3 +19,5 @@ The automated test verifies stdio initialization and tool invocation with the of
 | Connector discovery | `list_connector_capabilities`, `inspect_connector` |
 
 `run_accounting_check` runs deterministic reads under the credential's tenant. `get_report_evidence` returns a bounded contribution list that links to posted-journal traces. `prepare_journal_draft` appears only with the separately scoped preparer credential and explicit opt-in described above.
+
+The invoice aging development work adds `get_invoice_aging` with an explicit reporting date and direction. This tool uses read-only workspace scope. [Aging guide](INVOICE-AGING.md)

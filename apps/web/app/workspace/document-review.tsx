@@ -65,6 +65,7 @@ export function ReviewExtract({ data, api, canPrepare, close, done }: {
     setBusy(true);
     setError("");
     const form = new FormData(event.currentTarget);
+    if (!form.get("due")) form.delete("due");
     try {
       done(await api<Run>("/documents/reviews/" + data.id + "/prepare", json(Object.fromEntries(form))));
     } catch (issue) { setError((issue as Error).message); }
@@ -99,6 +100,7 @@ export function ReviewExtract({ data, api, canPrepare, close, done }: {
         <label>Counterparty<input name="party" value={party} required maxLength={80} onChange={event => setParty(event.target.value)} /></label>
         <label>Invoice number<input name="number" defaultValue={value("number")} required maxLength={80} /></label>
         <label>Invoice date<input name="booked" type="date" defaultValue={value("booked")} required /></label>
+        <label>Due date (optional)<input name="due" type="date" /></label>
         <label>Invoice total<input name="total" defaultValue={value("total")} inputMode="decimal" required /></label>
         <label>Currency<input name="currency" defaultValue={value("currency")} placeholder="INR" maxLength={3} required /></label>
         {error && <p className="notice error" role="alert">{error}</p>}

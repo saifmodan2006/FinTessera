@@ -129,6 +129,7 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   await expect(page.getByLabel("Invoice total")).toHaveValue("236.00");
   await page.getByLabel("Invoice direction").selectOption("purchase");
   await expect(page.getByLabel("Counterparty")).toHaveValue("Copper Finch Studio");
+  await page.getByLabel("Due date (optional)").fill("2026-07-10");
   const reviewAudit = await new AxeBuilder({page}).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(reviewAudit.violations).toEqual([]);
   await page.screenshot({path:testInfo.outputPath("document-review.png"), fullPage:true});
@@ -162,6 +163,18 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   await post("Payment for " + id);
   await page.getByRole("link", {name:"Invoices", exact:true}).click();
   await expect(page.getByRole("row", {name:new RegExp(id)})).toContainText("₹200.00");
+  await page.getByLabel("Invoice type").selectOption("purchase");
+  await page.getByLabel("Aging date").fill("2026-07-12");
+  const aging = page.getByRole("region", {name:"Payable aging"});
+  await expect(aging.getByRole("row", {name:/Copper Finch Studio/}).getByRole("cell").nth(2)).toHaveText("₹200.00");
+  const agingAudit = await new AxeBuilder({page}).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(agingAudit.violations).toEqual([]);
+  for (const width of [1440, 820, 390]) {
+    await page.setViewportSize({width, height:900});
+    await expect(aging.getByRole("region", {name:"Counterparty table"})).toBeVisible();
+    await page.screenshot({path:testInfo.outputPath(`invoice-aging-${width}.png`), fullPage:true});
+  }
+  await page.setViewportSize({width:1440, height:900});
 
   await signIn("paper-and-ink");
   await page.getByRole("link", {name:"Workflows", exact:true}).click();

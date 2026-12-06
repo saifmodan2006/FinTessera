@@ -56,3 +56,7 @@
 | Workflow portability | Digest-checked export and preparer-authorized import with the existing independent review checkpoint | Cross-connector mapping and scheduled workflow migration |
 | Connectors | ERPNext sandbox-verified company, account and empty invoice and ledger reads, fixture-tested populated invoice and ledger normalization and successful exact invoice readback, TallyPrime XML fixtures, local CSV/OFX/XLSX | Populated live ERPNext reads, licensed TallyPrime and authorized cloud connector accounts |
 | Release | Public GitHub prerelease, installable release artifacts and hosted documentation | Registry distribution, production review and statutory certification |
+
+## Invoice aging development
+
+Posted purchase and sales invoices can carry a due date. The web workspace, authenticated API, SDK, and stdio MCP expose dated payable and receivable aging. Advances, credit-note allocation and counterparty statement reconciliation remain open. [Aging guide](INVOICE-AGING.md)
