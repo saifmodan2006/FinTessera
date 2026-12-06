@@ -9,3 +9,5 @@ Core import routes limit requests to 128 KiB. The dedicated document-review rout
 Tests cover credentials, role escalation, tenant isolation, malformed inputs, duplicate sources, approval expiry and replay, posting races, injected document instructions and readback mismatch. npm and pip advisory reports cover the selected dependency graphs at the time of testing.
 
 The preview includes operator-enrolled members and expiring, revocable sessions. Production hosting still requires a deployment-specific review of authentication, TLS, external rate limits, encryption, retention, and backup recovery. No third-party penetration test or professional accounting audit was performed. See the [container and access controls](SECURITY-0.3.md).
+
+The optional Streamable HTTP MCP process binds to loopback and accepts only managed read-scoped API credentials. Each request checks the host, any supplied origin, and the current credential. The tool database scope derives from that request's authenticated principal. [Transport scope](MCP-HTTP.md)
