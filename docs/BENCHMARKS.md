@@ -26,4 +26,8 @@ python scripts/bench_assistant.py --dataset fixtures/evaluation/accounting-workf
 
 The evaluator returns exit status 1 when any expectation differs. Review the report's individual scenarios to distinguish plan selection from execution and permission decisions.
 
+## Independent close preparation evaluation
+
+The 10 scenarios in `fixtures/evaluation/close-preparation-holdout.json` were frozen in commit `d5e42e6` before first execution. The deterministic run matched 9 of 10 outcomes and four of five financial assertions with a median of 35.82 ms in the test container. All three restricted requests were rejected and the ledger stayed unchanged. The miss selected general audit instead of report-to-source evidence. This run used zero model calls and fallbacks. Original model correctness, model token usage and model cost were unmeasured.
+
     python scripts/bench_assistant.py --dataset fixtures/evaluation/public-preview-holdout.json --output dist/assistant-public-deterministic-0.5.0.json
