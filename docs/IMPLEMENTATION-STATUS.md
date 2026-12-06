@@ -46,6 +46,10 @@
 | Other PRD work | See feature matrix for unsupported areas and scope. | [Feature matrix](FEATURE-MATRIX.md) |
 | Release | Local preview artifacts. No external publication. | [Release](RELEASE.md) |
 
+## ERPNext reader pagination development
+
+- Eleven Linux connector tests passed. The new cases retrieved two exact fixture pages, checked scope and page bounds, and verified that HTTP 429 was surfaced without retry. The earlier sandbox receipt covers the original one-page readers.
+
 
 ## Local verification on 6 December 2026
 
