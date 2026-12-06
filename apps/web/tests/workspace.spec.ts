@@ -1,0 +1,91 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+async function demo(page: Page) {
+  await page.goto("/workspace?demo=1");
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByText("Operating bank", { exact: true })).toBeVisible();
+}
+
+test("approves, posts and downloads evidence from real services", async ({ page }) => {
+  await demo(page);
+  await page.getByRole("link", { name: "Upload invoice" }).click();
+  const number = `E2E-${Date.now()}`;
+  const file = { name: "invoice.json", mimeType:"application/json", buffer: Buffer.from(JSON.stringify({
+    direction: "purchase", number, party: "Copper Finch Studio", booked: "2026-07-08", currency: "INR", total: "47.52"
+  })) };
+  await page.getByLabel("Invoice file").setInputFiles(file);
+  await page.getByRole("button", { name: "Prepare draft" }).click();
+  await expect(page.getByRole("heading", { name: `Purchase invoice ${number}` })).toBeVisible();
+  await page.getByRole("button", { name: "Simulate posting" }).click();
+  await expect(page.getByText("Debits and credits balance")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve reviewed entry" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByLabel("Workspace credential").fill("second-pair-of-eyes");
+  await page.getByRole("button", { name: "Open workspace" }).click();
+  await page.getByRole("link", { name: "Approvals", exact: true }).click();
+  await page.getByRole("row", { name: new RegExp(number) }).getByRole("button", { name: "Review" }).click();
+  await page.getByRole("button", { name: "Simulate posting" }).click();
+  await page.getByRole("button", { name: "Approve reviewed entry" }).click();
+  await page.getByRole("button", { name: "Post approved journal" }).click();
+  await expect(page.getByRole("status")).toHaveText("Posted and verified against the approved entry.");
+  await page.getByRole("link", {name:"General ledger", exact: true}).click();
+  const detail = page.locator("details").filter({ hasText: number });
+  await detail.locator("summary").click();
+  const downloaded = page.waitForEvent("download");
+  await detail.getByRole("button", {name:"Download verification"}).click();
+  expect((await downloaded).suggestedFilename()).toMatch(/^verification-.*\.json$/);
+});
+
+test("desktop, tablet and mobile layouts with accessibility checks", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1024 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", {level:1})).toContainText("to verified ledger");
+  const homeAudit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(homeAudit.violations).toEqual([]);
+  await page.screenshot({path:testInfo.outputPath("home-desktop.png"), fullPage:true});
+
+  for (const viewport of [{width:1440,height:1024}, {width:820,height:1180}, {width:390,height:844}]) {
+    await page.setViewportSize(viewport);
+    await demo(page);
+    await expect(page.getByRole("heading", {name:"Recent journals"})).toBeVisible();
+    await expect(page.getByRole("row").nth(1)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    const audit = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]).analyze();
+    expect(audit.violations).toEqual([]);
+    await page.screenshot({path:testInfo.outputPath(`workspace-${viewport.width}.png`), fullPage:true});
+  }
+  const menu = page.getByRole("button", { name: "Workspace menu" });
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await menu.click();
+  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await demo(page);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", {name:"Skip to content"})).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#main-content")).toBeFocused();
+});
+
+
+test("reviews agents, integration status, and normalized GST evidence", async ({ page }, testInfo) => {
+  await demo(page);
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await page.getByRole("button", { name: "Run audit" }).click();
+  await expect(page.getByRole("status")).toContainText("Completed audit.");
+  await expect(page.getByText("0 model calls")).toBeVisible();
+  await page.getByRole("link", { name: "Integrations", exact: true }).click();
+  await expect(page.getByText("HTTP contract fixtures only")).toBeVisible();
+  await page.getByRole("link", { name: "GST reconciliation", exact: true }).click();
+  await page.getByLabel("Normalized JSON extract").setInputFiles("public/gstr2b-comparison.json");
+  await page.getByRole("button", { name: "Compare records" }).click();
+  await expect(page.getByRole("status")).toHaveText("1 matched · 1 for review");
+  await expect(page.getByRole("row", { name: /SYN-282/ })).toContainText("Discrepancy");
+  await page.getByRole("link", { name: "Bank reconciliation", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Suggested matches" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Unidentified card settlement/ })).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("bank-reconciliation.png"), fullPage:true});
+});

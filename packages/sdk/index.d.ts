@@ -1,0 +1,20 @@
+export type JournalLine = { account: string; debit?: number; credit?: number };
+export type Proposal = { booked: string; memo: string; currency: "INR"; lines: JournalLine[] };
+export type Workspace = { id: string; name: string; currency: "INR"; synthetic: boolean; user: string;
+  role: "preparer" | "approver" | "reader" };
+export type TrialBalance = { currency: "INR"; through: string | null; asset: number; liability: number;
+  equity: number; revenue: number; expense: number; profit: number; debits: number; credits: number;
+  accounts: { code: string; account: string; type: string; debit: number; credit: number; balance: number }[] };
+export type Simulation = { currency: "INR"; digest: string; changes: Record<string, number>;
+  profit_change: number; debits: number; credits: number };
+export type Verification = { status: "verified" | "failed"; expected_digest: string; observed_digest: string;
+  journal: Proposal & { id: string; run_id: string; source: string; reversal_of: string | null };
+  source_evidence: Record<string, unknown>; prepared_by: string; approved_by: string | null };
+
+export class FinTessera {
+  constructor(options: { origin?: string; token: string });
+  workspace(): Promise<Workspace>;
+  trialBalance(through?: string): Promise<TrialBalance>;
+  simulate(proposal: Proposal): Promise<Simulation>;
+  verify(journalId: string): Promise<Verification>;
+}

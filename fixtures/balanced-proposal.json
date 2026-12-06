@@ -1,0 +1,9 @@
+{
+  "booked": "2026-07-08",
+  "memo": "Packaging invoice preview",
+  "currency": "INR",
+  "lines": [
+    {"account": "5000", "debit": 125045},
+    {"account": "2000", "credit": 125045}
+  ]
+}

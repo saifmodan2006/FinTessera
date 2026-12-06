@@ -1,0 +1,279 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
+import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronRight, CircleHelp, FileText,
+  GitCompareArrows, LayoutGrid, ListChecks, LogOut, ShieldCheck, Upload, Wallet, Workflow, Cable, Receipt, Menu } from "lucide-react";
+import type { Api, Bank, Event, Journal, Overview, Run, Totals, WorkspaceIdentity } from "./types";
+import { money } from "./types";
+import { GstComparison } from "./gst-ui";
+import { Agents, Integrations } from "./developer-ui";
+import { Documents, Reconciliation, RunReview } from "./workflow-ui";
+
+const NAV = [
+  { name: "Overview", icon: LayoutGrid }, { name: "Documents", icon: FileText },
+  { name: "Bank reconciliation", icon: GitCompareArrows }, { name: "General ledger", icon: BookOpen },
+  { name: "GST reconciliation", icon: Receipt }, { name: "Reports", icon: Activity }, { name: "Approvals", icon: ListChecks },
+  { name: "Evidence", icon: ShieldCheck }, { name: "Agents", icon: Workflow }, { name: "Integrations", icon: Cable },
+] as const;
+type View = typeof NAV[number]["name"];
+const key = (name: View) => name.toLowerCase().replaceAll(" ", "-");
+const demoReader = "paper-and-ink";
+
+function requestFor(token: string): Api {
+  return async <T,>(path: string, options?: RequestInit) => {
+    const headers = new Headers(options?.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    const response = await fetch(`/api/books${path}`, { ...options, headers, cache: "no-store" });
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({}));
+      throw new Error(problem.detail ?? "The request could not be completed.");
+    }
+    return await response.json() as T;
+  };
+}
+
+export default function Workspace({ demo }: { demo: boolean }) {
+  const [token, setToken] = useState(demo ? demoReader : "");
+  const [identity, setIdentity] = useState<WorkspaceIdentity>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    if (token) requestFor(token)<WorkspaceIdentity>("/workspace")
+      .then(value => { if (live) setIdentity(value); })
+      .catch(err => { if (live) { setError(err.message); setToken(""); } });
+    return () => { live = false; };
+  }, [token]);
+
+  if (token && identity) return <Books key={token} token={token} identity={identity}
+    onExit={() => { setIdentity(undefined); setToken(""); }} />;
+  function enter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const field = new FormData(event.currentTarget).get("credential");
+    if (typeof field === "string" && field.trim()) {
+      setError("");
+      setToken(field.trim());
+    }
+  }
+
+  return <main className="login">
+    <Link className="brand" href="/"><Image src="/mark.svg" width={36} height={36} alt="" /> FinTessera</Link>
+    <section className="login-panel">
+      <p className="eyebrow">Accounting workspace</p>
+      <h1>Access your books</h1>
+      <form onSubmit={enter}>
+        <label htmlFor="credential">Workspace credential</label>
+        <input id="credential" name="credential" type="password" required autoComplete="off" />
+        <button className="button primary" disabled={!!token}>{token ? "Connecting…" : "Open workspace"} <ArrowRight size={16} aria-hidden /></button>
+      </form>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <Link href="/workspace?demo=1" onClick={() => { setError(""); setToken(demoReader); }}>Open synthetic demo</Link>
+    </section>
+  </main>;
+}
+
+function Books({ token, identity, onExit }: { token: string; identity: WorkspaceIdentity; onExit: () => void }) {
+  const [view, setView] = useState<View>("Overview");
+  const [navOpen, setNavOpen] = useState(false);
+  const [run, setRun] = useState<Run>();
+  const [version, setVersion] = useState(0);
+  const api = useMemo(() => requestFor(token), [token]);
+  function go(v: View) { setRun(undefined); setView(v); setNavOpen(false); }
+  useEffect(() => {
+    const read = () => {
+      const next = NAV.find(n => key(n.name) === location.hash.slice(1));
+      setView(next?.name ?? "Overview");
+      setRun(undefined);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  const refresh = () => setVersion(value => value + 1);
+  const review = (item: Run) => setRun(item);
+
+  return <div className="workspace">
+    <a className="skip" href="#main-content" onClick={event => {
+      event.preventDefault(); document.getElementById("main-content")?.focus();
+    }}>Skip to content</a>
+    <aside className="sidebar">
+      <Link href="/" className="brand"><Image src="/mark.svg" width={32} height={32} alt="" /> FinTessera</Link>
+      <div className="company"><span className="avatar" aria-hidden>{identity.name.split(" ").slice(0, 2).map(part => part[0]).join("")}</span><div><strong>{identity.name}</strong><small>{identity.synthetic ? "Synthetic workspace" : "Accounting workspace"}</small></div></div>
+      <nav aria-label="Workspace">
+        <p className="eyebrow">Workspace</p>
+        <button type="button" className="button nav-toggle" aria-expanded={navOpen}
+          aria-controls="workspace-navigation" onClick={() => setNavOpen(value => !value)}>
+          <Menu size={17} aria-hidden /> Workspace menu
+        </button>
+        <div id="workspace-navigation" className="nav-links" data-open={navOpen}>
+          {NAV.map(({ name, icon: Icon }) =>
+          <a key={name} href={`#${key(name)}`} aria-current={view === name ? "page" : undefined} onClick={() => go(name)}>
+            <Icon size={18} aria-hidden /><span>{name}</span></a>)}
+        </div>
+      </nav>
+      <div className="sidebar-foot">
+        <Link href="/#workflow"><CircleHelp size={17} aria-hidden /> Product guide</Link>
+        <button className="text-button" onClick={onExit}><LogOut size={17} aria-hidden /> Sign out</button>
+      </div>
+    </aside>
+    <main className="workspace-main" id="main-content" tabIndex={-1}>
+      <div className="topbar"><span>Workspace <ChevronRight size={14} aria-hidden /> <strong>{view}</strong></span>
+        <span className="pill">{identity.role}</span></div>
+      <div className="content">
+        {run ? <RunReview key={run.id} run={run} api={api} identity={identity} close={() => { setRun(undefined); refresh(); }} refresh={refresh} /> :
+          <>
+            <div className="page-heading">
+              <div><h1>{view}</h1><p>{descriptions[view]}</p></div>
+              {view === "Overview" && <a className="button primary" href="#documents" onClick={() => go("Documents")}><Upload size={17} aria-hidden /> Upload invoice</a>}
+            </div>
+            {view === "Overview" && <Dashboard api={api} version={version} />}
+            {view === "Documents" && <Documents api={api} identity={identity} version={version} refresh={refresh} review={review} />}
+            {view === "Bank reconciliation" && <Reconciliation api={api} identity={identity} version={version} refresh={refresh} />}
+            {view === "General ledger" && <Ledger api={api} version={version} />}
+            {view === "GST reconciliation" && <GstComparison api={api} />}
+            {view === "Reports" && <Reports api={api} version={version} />}
+            {view === "Approvals" && <Resource<Run[]> api={api} path="/runs" version={version}>
+              {items => <RunTable items={items.filter(item => item.status === "pending" || item.status === "approved")} review={review} />}</Resource>}
+            {view === "Agents" && <Agents api={api} />}
+            {view === "Integrations" && <Integrations api={api} />}
+            {view === "Evidence" && <Resource<Event[]> api={api} path="/evidence" version={version}>
+              {events => <Table headings={["Event", "Actor", "Reference", "Time"]} rows={events.map(event => [
+                human(event.action), event.actor, <code key={event.subject}>{event.subject}</code>,
+                new Date(event.occurred * 1000).toLocaleString()])} empty="No audit events have been recorded." />}</Resource>}
+          </>}
+      </div>
+    </main>
+  </div>;
+}
+
+const descriptions: Record<View, string> = {
+  Overview: "Balances, exceptions, and recent accounting activity.",
+  Documents: "Upload an invoice and prepare a balanced journal for review.",
+  "Bank reconciliation": "Compare bank statement movements with posted cash entries.",
+  "General ledger": "Read posted journals and download independent verification.",
+  "GST reconciliation": "Compare normalized extracts and inspect mismatches.",
+  Reports: "Review the trial balance, balance sheet, and profit and loss totals.",
+  Approvals: "Review proposed entries before posting to the ledger.",
+  Evidence: "Follow the audit history from preparation through verification.",
+  Agents: "Run read-only accounting checks on this workspace.",
+  Integrations: "Inspect supported connector operations and their verification status.",
+};
+
+export function useResource<T>(api: Api, path: string, version: number) {
+  const [state, setState] = useState<{ value?: T; error?: string }>({});
+  useEffect(() => {
+    let live = true;
+    api<T>(path).then(value => { if (live) setState({ value }); })
+      .catch(error => { if (live) setState({ error: error.message }); });
+    return () => { live = false; };
+  }, [api, path, version]);
+  return state;
+}
+
+export function Resource<T>({api, path, version, children}: {api: Api; path: string; version: number; children: (value: T) => ReactNode}) {
+  const state = useResource<T>(api, path, version);
+  if (state.error) return <p className="notice error" role="alert">{state.error}</p>;
+  if (state.value === undefined) return <p role="status" className="muted">Loading accounting records…</p>;
+  return children(state.value);
+}
+
+export function Table({ headings, rows, empty }: { headings: string[]; rows: ReactNode[][]; empty: string }) {
+  if (!rows.length) return <p className="empty">{empty}</p>;
+  return <div className="table-scroll" tabIndex={0} role="region" aria-label={`${headings[0]} table`}>
+    <table><thead><tr>{headings.map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
+    <tbody>{rows.map((row, i) => <tr key={i}>{row.map((col, j) => <td key={j}>{col}</td>)}</tr>)}</tbody></table>
+  </div>;
+}
+
+export function human(status: string) { return status.replaceAll("_", " ").replace(/^./, c => c.toUpperCase()); }
+
+export function RunTable({items, review}: {items: Run[]; review: (run: Run) => void}) {
+  return <Table headings={["Proposed entry", "Posting date", "State", "Action"]}
+    rows={items.map(run => [run.proposal.memo, run.proposal.booked, <span className="pill" key="state">{human(run.status)}</span>,
+      <button className="text-button" key="review" onClick={() => review(run)}>Review <ArrowRight size={15} aria-hidden /></button>])}
+    empty="No entries in this queue." />;
+}
+
+function Dashboard({ api, version }: { api: Api; version: number }) {
+  return <>
+    <Resource<Overview> api={api} path="/overview" version={version}>{data => <>
+      <section className="metrics" aria-label="Key balances">
+        <div className="metric featured"><span><Wallet size={17} aria-hidden /> Cash position</span><strong>{money(data.cash)}</strong><small>Operating bank</small></div>
+        <div className="metric"><span>Trade receivables</span><strong>{money(data.receivables)}</strong><small>General ledger balance</small></div>
+        <div className="metric"><span>Trade payables</span><strong>{money(data.payables)}</strong><small>General ledger balance</small></div>
+      </section>
+      <div className="overview-grid">
+        <section className="panel performance"><div className="panel-heading"><h2>Profit and loss</h2><span className="pill">All posted dates</span></div>
+          <div className="bars">
+            {([["Revenue", data.revenue], ["Expenses", data.expenses]] as const).map(([label, amount]) =>
+              <div className="bar-row" key={label}><div><span>{label}</span><strong>{money(amount)}</strong></div>
+                <div className="bar-track" aria-hidden><div className={label === "Expenses" ? "expense-bar" : ""} style={{
+                  width: `${100 * Math.abs(amount) / Math.max(1, Math.abs(data.revenue), Math.abs(data.expenses))}%`
+                }} /></div></div>)}
+          </div><p className="net">Net result <strong>{money(data.revenue - data.expenses)}</strong></p>
+        </section>
+        <section className="panel inbox"><div className="panel-heading"><h2>Needs review</h2></div>
+          <a href="#approvals"><ListChecks size={19} aria-hidden /><span>Pending approvals</span><strong>{data.pending}</strong><ChevronRight size={15} aria-hidden /></a>
+          <a href="#bank-reconciliation"><GitCompareArrows size={19} aria-hidden /><span>Unreconciled bank rows</span><strong>{data.unmatched}</strong><ChevronRight size={15} aria-hidden /></a>
+        </section>
+      </div>
+    </>}</Resource>
+    <section className="panel recent"><div className="panel-heading"><h2>Recent journals</h2><a href="#general-ledger">Open ledger <ArrowRight size={15} aria-hidden /></a></div>
+      <Resource<Journal[]> api={api} path="/journals" version={version}>{items =>
+        <Table headings={["Journal", "Posting date", "Debits"]} rows={items.slice(0, 5).map(item =>
+          [item.memo, item.booked, money(item.lines.reduce((sum, line) => sum + line.debit, 0))])} empty="No posted journals." />}
+      </Resource></section>
+  </>;
+}
+
+function Ledger({ api, version }: {api: Api; version: number}) {
+  const [error, setError] = useState("");
+  async function download(id: string) {
+    setError("");
+    try {
+      const evidence = await api<unknown>(`/journals/${id}/verification`);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `verification-${id}.json`;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) { setError((err as Error).message); }
+  }
+  return <>
+    {error && <p role="alert" className="notice error">{error}</p>}
+    <Resource<Journal[]> api={api} path="/journals" version={version}>{items => <div className="journal-list">{items.map(item =>
+      <details className="panel" key={item.id}><summary><span><strong>{item.memo}</strong><small>{item.booked}</small></span>
+        <strong>{money(item.lines.reduce((sum, line) => sum + line.debit, 0))}</strong></summary>
+        <div className="detail-body"><JournalLines lines={item.lines} />
+          <button className="button" onClick={() => download(item.id)}><ArrowDownToLine size={16} aria-hidden /> Download verification</button></div>
+      </details>)}{items.length === 0 && <p className="empty">No posted journals.</p>}</div>}</Resource>
+  </>;
+}
+
+export function JournalLines({ lines }: { lines: Journal["lines"] }) {
+  return <Table headings={["Account code", "Debit", "Credit"]} rows={lines.map(line =>
+    [line.account, money(line.debit), money(line.credit)])} empty="No journal lines." />;
+}
+
+function Reports({ api, version }: { api: Api; version: number }) {
+  const [through, setThrough] = useState("");
+  return <>
+    <label className="report-date">Through posting date <input type="date" value={through} onChange={event => setThrough(event.target.value)} /></label>
+    <Resource<Totals> api={api} path={through ? `/reports?through=${through}` : "/reports"} version={version}>{data => <>
+      <div className="metrics">
+        <div className="metric"><span>Assets</span><strong>{money(data.asset)}</strong></div>
+        <div className="metric"><span>Liabilities</span><strong>{money(data.liability)}</strong></div>
+        <div className="metric"><span>Equity including earnings</span><strong>{money(data.equity + data.profit)}</strong></div>
+      </div>
+      <section className="panel"><div className="panel-heading"><h2>Trial balance</h2>
+        <span className="pill">{data.debits === data.credits ? <><Check size={15} aria-hidden /> Balanced</> : "Imbalanced"}</span></div>
+        <Table headings={["Account", "Type", "Debit", "Credit", "Balance"]} rows={[
+          ...data.accounts.map(row => [`${row.code} · ${row.account}`, human(row.type), money(row.debit), money(row.credit), money(row.balance)]),
+          ["Total", "", money(data.debits), money(data.credits), ""],
+        ]} empty="No account balances available." /></section>
+    </>}</Resource>
+  </>;
+}

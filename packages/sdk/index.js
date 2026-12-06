@@ -1,0 +1,36 @@
+export class FinTessera {
+  #origin;
+  #token;
+
+  constructor({ origin = "http://127.0.0.1:8088", token }) {
+    const url = new URL(origin);
+    const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (!token || url.username || url.password || url.search || url.hash || url.pathname !== "/" ||
+        (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback))) {
+      throw new TypeError("Provide a workspace token and an HTTPS or loopback API origin");
+    }
+    this.#origin = url.origin;
+    this.#token = token;
+  }
+
+  async #request(path, payload) {
+    const headers = { Authorization: `Bearer ${this.#token}` };
+    const options = { headers, redirect: "error", signal: AbortSignal.timeout(10000) };
+    if (payload !== undefined) {
+      options.method = "POST";
+      headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(payload);
+    }
+    const response = await fetch(new URL(path, this.#origin), options);
+    if (!response.ok) throw new Error(`FinTessera returned HTTP ${response.status}`);
+    return response.json();
+  }
+
+  workspace() { return this.#request("/workspace"); }
+  trialBalance(through) {
+    const query = through ? `?${new URLSearchParams({ through })}` : "";
+    return this.#request(`/reports${query}`);
+  }
+  simulate(proposal) { return this.#request("/simulate", proposal); }
+  verify(journalId) { return this.#request(`/journals/${encodeURIComponent(journalId)}/verification`); }
+}

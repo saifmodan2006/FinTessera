@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "fintessera": {
+      "command": "fintessera",
+      "args": ["mcp"],
+      "env": {
+        "FINTESSERA_DATABASE_URL": "sqlite:///fintessera.db",
+        "FINTESSERA_TOKEN": "ledger-reader"
+      }
+    }
+  }
+}

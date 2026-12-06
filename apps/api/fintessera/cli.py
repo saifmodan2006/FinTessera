@@ -1,0 +1,130 @@
+import argparse
+from datetime import date
+import json
+import os
+from pathlib import Path
+from secrets import token_urlsafe
+import sys
+
+import httpx
+import uvicorn
+
+from .db import database, migrate
+from .demo import seed
+from .ledger import LedgerError, token_hash
+from .models import Account, Identity, Period, Workspace
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="fintessera", description="FinTessera accounting workspace")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("demo", help="Initialize a synthetic workspace in the configured database")
+    skills = commands.add_parser("skills", help="Validate original portable skill manifests")
+    skills.add_argument("action", choices=["list", "validate"])
+    skills.add_argument("--root", type=Path, default=Path("skills"))
+    commands.add_parser("agents", help="List available deterministic agents")
+    agent = commands.add_parser("agent", help="Run an agent against the authenticated workspace")
+    agent.add_argument("name", choices=["audit", "financial-reporting", "bank-reconciliation"])
+    commands.add_parser("doctor", help="Check the configured API")
+    commands.add_parser("reports", help="Read the trial balance and statements")
+    commands.add_parser("runs", help="List recent accounting runs")
+    commands.add_parser("erpnext-invoices", help="Read one page of submitted INR ERPNext sales invoices")
+    commands.add_parser("mcp", help="Start the read-only MCP server over stdio")
+    init = commands.add_parser("init", help="Initialize a private INR workspace and print its credentials")
+    init.add_argument("name")
+    init.add_argument("--start", type=date.fromisoformat, required=True)
+    init.add_argument("--end", type=date.fromisoformat, required=True)
+    simulate = commands.add_parser("simulate", help="Simulate a journal proposal JSON file")
+    simulate.add_argument("file", type=Path)
+    verify = commands.add_parser("verify", help="Compare a posted journal with its approved proposal")
+    verify.add_argument("journal_id", type=valid_uuid)
+    serve = commands.add_parser("serve", help="Start the application API")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8088)
+    args = parser.parse_args()
+    try:
+        if args.command == "skills":
+            from .skill_registry import discover
+            records = discover(args.root)
+            print(json.dumps(records if args.action == "list" else {"valid": len(records)}, indent=2))
+            return
+        if args.command == "serve":
+            uvicorn.run("fintessera.api:app_factory", factory=True, host=args.host, port=args.port)
+            return
+        if args.command == "erpnext-invoices":
+            from .connectors import erpnext_from_env
+            print(json.dumps([item.model_dump(mode="json") for item in erpnext_from_env().invoices()], indent=2))
+            return
+        if args.command == "mcp":
+            from .gateway import main as run_gateway
+            run_gateway()
+            return
+        if args.command in ("init", "demo"):
+            engine, sessions = database()
+            migrate(engine)
+            with sessions.begin() as db:
+                if args.command == "demo":
+                    seed(db)
+                    result = {"workspace": "riverstone", "synthetic": True}
+                else:
+                    result = provision(db, args)
+        else:
+            result = request(args)
+        print(json.dumps(result, indent=2))
+    except (httpx.HTTPError, LedgerError, OSError, RuntimeError) as exc:
+        if isinstance(exc, httpx.HTTPStatusError):
+            print(f"API returned HTTP {exc.response.status_code}", file=sys.stderr)
+        else:
+            print(str(exc), file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+def valid_uuid(value):
+    from uuid import UUID
+    try:
+        return str(UUID(value))
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a journal UUID") from None
+
+
+def provision(db, args):
+    from uuid import uuid4
+
+    if not 1 <= len(args.name.strip()) <= 120 or args.start > args.end:
+        raise LedgerError("Provide a workspace name and a valid open date range")
+    tenant = str(uuid4())
+    db.add(Workspace(id=tenant, name=args.name.strip(), currency="INR", synthetic=False))
+    db.flush()
+    db.add(Period(tenant=tenant, start=args.start, end=args.end, locked=False))
+    db.add_all(Account(tenant=tenant, code=code, name=name, kind=kind) for code, name, kind in (
+        ("1000", "Operating bank", "asset"), ("1100", "Trade receivables", "asset"),
+        ("2000", "Trade payables", "liability"), ("3000", "Owner capital", "equity"),
+        ("4000", "Sales revenue", "revenue"), ("5000", "Operating expenses", "expense")))
+    tokens = {role: token_urlsafe(32) for role in ("preparer", "approver", "reader")}
+    db.add_all(Identity(tenant=tenant, name=role, role=role, token_hash=token_hash(token))
+               for role, token in tokens.items())
+    return {"workspace": tenant, "credentials": tokens}
+
+
+def request(args):
+    api = os.environ.get("FINTESSERA_API", "http://127.0.0.1:8088").rstrip("/")
+    headers = {}
+    if args.command != "doctor":
+        token = os.environ.get("FINTESSERA_TOKEN")
+        if not token:
+            raise LedgerError("Set FINTESSERA_TOKEN to a workspace credential")
+        headers["Authorization"] = f"Bearer {token}"
+    routes = {"doctor": "/health", "reports": "/reports", "runs": "/runs", "agents": "/agents"}
+    with httpx.Client(base_url=api, headers=headers, timeout=10, trust_env=False) as client:
+        if args.command == "simulate":
+            with args.file.open("rb") as file:
+                body = file.read(131073)
+            response = client.post("/simulate", content=body, headers={"Content-Type": "application/json"})
+        elif args.command == "agent":
+            response = client.post(f"/agents/{args.name}", content=b"")
+        elif args.command == "verify":
+            response = client.get(f"/journals/{args.journal_id}/verification")
+        else:
+            response = client.get(routes[args.command])
+        response.raise_for_status()
+        return response.json()

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools==82.0.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fintessera"
+version = "0.1.0"
+description = "Local-first accounting automation with approval and ledger evidence"
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+license = "MIT"
+dependencies = [
+  "fastapi==0.165.2", "pydantic==2.14.4", "sqlalchemy==2.1.10",
+  "alembic==1.20.1", "mcp==1.30.0", "psycopg[binary]==3.3.9",
+  "pypdf==7.2.0", "uvicorn==0.55.0", "httpx==0.29.0", "typing-extensions==4.16.0"
+]
+
+[project.scripts]
+fintessera = "fintessera.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["apps/api"]
+
+[tool.setuptools.package-data]
+fintessera = ["migrations/*.py", "migrations/versions/*.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["apps/api"]

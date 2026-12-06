@@ -1,0 +1,1 @@
+"""FinTessera acceptance tests."""

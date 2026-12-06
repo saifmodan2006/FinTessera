@@ -1,0 +1,17 @@
+# Third-party notices
+
+The project installs these direct dependencies independently. Package metadata and bundled license files govern redistribution. Transitive runtime versions are listed in requirements.lock and apps/web/package-lock.json.
+
+| Dependency | License |
+| --- | --- |
+| FastAPI, Pydantic, SQLAlchemy, Alembic, official MCP Python SDK | MIT |
+| Uvicorn | BSD-3-Clause |
+| pypdf | BSD-3-Clause |
+| Psycopg 3 | LGPL-3.0-only |
+| HTTPX | BSD-3-Clause |
+| Next.js, React, axe Playwright integration | MIT |
+| Lucide | ISC with source-specific upstream notices |
+| Playwright, TypeScript | Apache-2.0 |
+| PostgreSQL | PostgreSQL License |
+
+Docker images inherit operating-system and runtime licenses from their pinned base images. Existing development guides under .agents/skills retain their upstream terms. The project-specific guides are the directories named fintessera-*.

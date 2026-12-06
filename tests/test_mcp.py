@@ -1,0 +1,38 @@
+import asyncio
+import os
+import sys
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from fastapi.testclient import TestClient
+
+from fintessera.api import create_app
+
+
+def test_mcp_stdio_discovery_and_execution(tmp_path):
+    url = f"sqlite:///{tmp_path / 'mcp.db'}"
+    with TestClient(create_app(url, demo=True)):
+        pass
+    params = StdioServerParameters(command=sys.executable, args=["-m", "fintessera"],
+                                   env={**os.environ, "FINTESSERA_DATABASE_URL": url,
+                                        "FINTESSERA_TOKEN": "ledger-reader"})
+    params.args += ["mcp"]
+
+    async def check():
+        async with stdio_client(params) as (reader, writer):
+            async with ClientSession(reader, writer) as session:
+                init = await session.initialize()
+                assert init.serverInfo.name == "FinTessera"
+                tools = (await session.list_tools()).tools
+                assert len(tools) == 6
+                assert all(tool.annotations.readOnlyHint for tool in tools)
+                result = await session.call_tool("get_trial_balance", {})
+                assert not result.isError
+                data = result.structuredContent
+                assert data["debits"] == data["credits"] > 0
+                invalid = await session.call_tool("get_ledger", {"journal_id": "not-a-uuid"})
+                assert invalid.isError
+                denied = await session.call_tool("execute_approved_voucher", {})
+                assert denied.isError
+
+    asyncio.run(check())

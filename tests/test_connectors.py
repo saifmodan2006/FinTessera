@@ -1,0 +1,51 @@
+import json
+
+import httpx
+import pytest
+
+from fintessera.connectors import ERPNext
+from fintessera.ledger import LedgerError
+
+
+RECORD = {"name": "SINV-0001", "company": "Riverstone", "posting_date": "2026-07-08", "currency": "INR",
+          "grand_total": 1180.05, "total_taxes_and_charges": 180.05, "customer": "Fixture Customer"}
+
+
+def adapter(handler, origin="https://erp.example.test"):
+    return ERPNext(origin, "fixture-key", "fixture-secret", "Riverstone", httpx.MockTransport(handler))
+
+
+def test_erpnext_list_normalizes_amounts_and_preserves_provenance():
+    def respond(request):
+        assert request.method == "GET"
+        assert request.url.path == "/api/resource/Sales Invoice"
+        assert request.headers["Authorization"] == "token fixture-key:fixture-secret"
+        assert ["company", "=", "Riverstone"] in json.loads(request.url.params["filters"])
+        assert ["docstatus", "=", 1] in json.loads(request.url.params["filters"])
+        return httpx.Response(200, json={"data": [RECORD]})
+    [invoice] = adapter(respond).invoices()
+    assert (invoice.external_id, invoice.source_company, invoice.total_minor, invoice.total_tax_minor) == (
+        "SINV-0001", "Riverstone", 118005, 18005)
+
+
+@pytest.mark.parametrize("record", [
+    {**RECORD, "company": "Another company"},
+    {**RECORD, "grand_total": "1.001"},
+    {**RECORD, "grand_total": True},
+    {**RECORD, "currency": "USD"},
+])
+def test_erpnext_rejects_inconsistent_responses(record):
+    with pytest.raises(LedgerError):
+        adapter(lambda _: httpx.Response(200, json={"data": [record]})).invoices()
+
+
+def test_erpnext_requires_https_and_does_not_follow_redirects():
+    with pytest.raises(LedgerError):
+        adapter(lambda _: None, "http://erp.example.test")
+    calls = []
+    def redirect(request):
+        calls.append(request)
+        return httpx.Response(302, headers={"Location": "https://another.example.test/data"})
+    with pytest.raises(LedgerError):
+        adapter(redirect).invoices()
+    assert len(calls) == 1

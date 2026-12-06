@@ -1,0 +1,10 @@
+{
+  "purchases": [
+    {"supplier_gstin":"27ABCDE1234F1Z5","invoice_number":"SYN-281","invoice_date":"2026-07-08","taxable_minor":100000,"tax_minor":18000},
+    {"supplier_gstin":"27ABCDE1234F1Z5","invoice_number":"SYN-282","invoice_date":"2026-07-09","taxable_minor":50000,"tax_minor":9000}
+  ],
+  "gstr2b": [
+    {"supplier_gstin":"27ABCDE1234F1Z5","invoice_number":"syn-281","invoice_date":"2026-07-08","taxable_minor":100000,"tax_minor":18000},
+    {"supplier_gstin":"27ABCDE1234F1Z5","invoice_number":"SYN-282","invoice_date":"2026-07-09","taxable_minor":50000,"tax_minor":8000}
+  ]
+}
