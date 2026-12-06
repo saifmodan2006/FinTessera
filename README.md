@@ -87,4 +87,4 @@ Open **Agents** to propose accounting checks, review the selected tools, and run
 
 Use the [reliability and client setup guide](docs/RELIABILITY-0.5.md) for the lightweight installation, planner evaluation, skill pinning and MCP settings.
 
-[Installation profiles](docs/INSTALL.md) · [Documentation](docs/index.md) · [Contributor starting points](docs/CONTRIBUTOR-START.md)
+[Installation profiles](docs/INSTALL.md) · [Public documentation](https://saifmodan2006.github.io/FinTessera/) · [Contributor starting points](docs/CONTRIBUTOR-START.md)
