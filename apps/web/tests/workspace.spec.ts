@@ -50,8 +50,8 @@ test("prepares a supplier advance in the accessible invoice workspace", async ({
   await expect(register.getByLabel("Action")).toHaveValue("advance");
   await register.getByLabel("Counterparty").fill("Browser Credit Supplier");
   await register.getByLabel("Reference").fill(`WEB-ADV-${Date.now()}`);
-  await register.getByLabel("Posting date").fill("2026-07-22");
-  await register.getByLabel("Amount in INR").fill("60.00");
+  await register.getByLabel("Credit posting date").fill("2026-07-22");
+  await register.getByLabel("Credit amount in INR").fill("60.00");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const audit = await new AxeBuilder({ page }).include("#main-content")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
