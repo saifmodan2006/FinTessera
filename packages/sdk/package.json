@@ -1,6 +1,6 @@
 {
   "name": "fintessera",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "JavaScript client for the FinTessera local accounting API",
   "license": "MIT",
   "repository": {

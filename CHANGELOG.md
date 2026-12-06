@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 distribution patch
+
+- Added SDK repository metadata required by npm trusted publishing.
+- Added workflows for PyPI and npm trusted publishing, release container builds, and clean wheel and npm tarball installation on Linux, macOS, and Windows.
+- Made the release candidate workflow derive artifact names from the declared package version and include a checksummed source archive.
+
 ## 0.5.0 developer preview · 2026-12-06
 
 - Constrained known accounting requests to a scoped tool catalog, validated dependencies, and recorded original selections and deterministic repairs.

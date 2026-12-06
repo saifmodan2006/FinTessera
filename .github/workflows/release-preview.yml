@@ -23,25 +23,36 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: "24"
+      - name: Read release version
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
       - run: python -m pip install -r requirements.lock -r requirements-test.in
       - run: python -m pip install --no-deps -e .
       - run: npm ci --prefix apps/web
       - run: npm exec --prefix apps/web playwright -- install --with-deps chromium
       - run: python -m pytest
       - run: npm run typecheck --prefix apps/web
-      - run: python scripts/bench.py --output dist/benchmark-0.5.0.json
-      - run: python scripts/bench_assistant.py --output dist/assistant-holdout-0.5.0.json
-      - run: python scripts/bench_assistant.py --dataset fixtures/evaluation/assistant-reliability.json --output dist/assistant-reliability-0.5.0.json
-      - run: python scripts/golden.py --expanded --preview --browser --output dist/golden-0.5.0.json
+      - run: python scripts/bench.py --output "dist/benchmark-$RELEASE_VERSION.json"
+      - run: python scripts/bench_assistant.py --output "dist/assistant-holdout-$RELEASE_VERSION.json"
+      - run: python scripts/bench_assistant.py --dataset fixtures/evaluation/assistant-reliability.json --output "dist/assistant-reliability-$RELEASE_VERSION.json"
+      - run: python scripts/golden.py --expanded --preview --browser --output "dist/golden-$RELEASE_VERSION.json"
       - run: python scripts/release_preview.py
       - name: Verify the wheel and skills in a clean environment
         run: |
           python -m venv "$RUNNER_TEMP/fintessera-wheel"
           "$RUNNER_TEMP/fintessera-wheel/bin/python" -m pip install -r requirements.lock
-          "$RUNNER_TEMP/fintessera-wheel/bin/python" -m pip install --no-deps dist/0.5.0/fintessera-0.5.0-py3-none-any.whl
-          tar -xzf dist/0.5.0/fintessera-skills-0.5.0.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/fintessera-wheel/bin/python" -m pip install --no-deps "dist/$RELEASE_VERSION/fintessera-$RELEASE_VERSION-py3-none-any.whl"
+          tar -xzf "dist/$RELEASE_VERSION/fintessera-skills-$RELEASE_VERSION.tar.gz" -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/fintessera-wheel/bin/python" scripts/smoke_distribution.py --skills "$RUNNER_TEMP/skills"
+      - name: Verify the SDK in a clean project
+        run: |
+          archive="$PWD/dist/$RELEASE_VERSION/fintessera-$RELEASE_VERSION.tgz"
+          cd "$(mktemp -d)"
+          npm install "$archive"
+          node --input-type=module -e 'import { FinTessera } from "fintessera"; if (typeof FinTessera !== "function") process.exit(1)'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-candidate
-          path: dist/0.5.0/
+          path: dist/${{ env.RELEASE_VERSION }}/
+          if-no-files-found: error
