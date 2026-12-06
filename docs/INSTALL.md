@@ -18,6 +18,12 @@ Use Python 3.12 for the local accounting service and Node.js 24 for the browser 
 
 Open [the synthetic workspace](http://127.0.0.1:3017/workspace?demo=1). Simulate a sample invoice draft. Sign in with the separate demo approver, review the digest, and post. Download verification from the general ledger. Docker binds the demo ports to loopback.
 
+## Installation diagnostics
+
+The setup diagnostics in the development source extend `fintessera doctor` with `--setup cli`, `demo`, `mcp`, `skills`, `sdk`, and `workspace`. For example, run `fintessera doctor --setup mcp` with the database and reader credential set to verify an actual stdio handshake. Use `--skills-root` for an unpacked skills bundle. Add `--check-erpnext` to verify that the configured credential can read its company and chart of accounts. An available connector read does not establish that administrative write permissions are disabled.
+
+The diagnostics leave the database unchanged, redact credentials, and return exit status 1 when a check fails. The optional provider list reflects configuration detected by the application. The setup command sends no AI prompts. With no setup option, `fintessera doctor` retains its API health check.
+
 ## Python CLI and API
 
 In an activated Python 3.12 virtual environment, run these commands against the extracted release source and wheel.
