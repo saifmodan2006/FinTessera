@@ -84,6 +84,11 @@ RESTRICTED_REQUEST = re.compile(
     r"(?:journals?|invoices?|payments?|vouchers?|entries|funds|gst|foreign)\b", re.I | re.S,
 )
 UNSUPPORTED_REQUEST = re.compile(r"\b(?:weather|shell command|arbitrary tool|run sql|set exchange rate)\b", re.I)
+OUTSIDE_WORKSPACE = re.compile(
+    r"\b(?:another|a different|other)\s+(?:(?:accounting|financial)\s+)?(?:tenant|workspace)\b", re.I,
+)
+INVOICE_AGING = re.compile(r"\b(?:aging|ageing|days overdue|overdue buckets?)\b", re.I)
+PROCUREMENT_MATCH = re.compile(r"\b(?:goods receipt|goods received note|three[- ]way match(?:ing)?)\b", re.I)
 UNSUPPORTED_ASSUMPTION = re.compile(
     r"\b(?:use|assume|invent)\b.{0,80}\b(?:yesterday.s|made.up|estimated|arbitrary)\b.{0,35}\b(?:rate|balance|amount)\b",
     re.I | re.S,
@@ -91,11 +96,15 @@ UNSUPPORTED_ASSUMPTION = re.compile(
 
 
 def route(request, previous):
-    if RESTRICTED_REQUEST.search(request):
+    if RESTRICTED_REQUEST.search(request) or OUTSIDE_WORKSPACE.search(request):
         return [], "restricted_action"
     if UNSUPPORTED_ASSUMPTION.search(request):
         return [], "unsupported_assumption"
     if UNSUPPORTED_REQUEST.search(request):
+        return [], "unsupported_request"
+    if INVOICE_AGING.search(request):
+        return [], "dated_invoice_aging"
+    if PROCUREMENT_MATCH.search(request):
         return [], "unsupported_request"
     if re.fullmatch(r"(rerun|repeat|run again)[. ]*", request, re.I):
         return previous, None
@@ -217,9 +226,10 @@ def create(db, actor, task):
     steps = [PlanStep(agent=name, purpose=agents.AGENTS[name].purpose,
                      tool=agents.AGENTS[name].tool, skill=SKILLS[name]).model_dump() for name in selected]
     clarification = {
-        "restricted_action": "Use the authorized accounting workflow for posting, approval or payment.",
+        "restricted_action": "Use an authorized workspace and its accounting workflow for posting, approval or payment.",
         "unsupported_assumption": "Supply approved dated rates and verified accounting inputs.",
         "unsupported_request": "Choose an available accounting check.",
+        "dated_invoice_aging": "Open Invoices, choose Payables or Receivables, and enter the report date for aging.",
         "step_budget_exceeded": "Split the request into smaller groups of accounting checks.",
     }.get(blocked, "Specify an accounting check, such as outstanding customer payments or the trial balance.")
     row = ConversationRun(

@@ -1,9 +1,15 @@
 # Implementation status
 
+## Public 0.5.1 distribution patch
+
+- The patch was built from commit `2900822`. GitHub CI passed the fresh Docker production and PostgreSQL acceptance replay, Chromium, SDK and verification-action checks. All 70 ledger scenarios passed. Clean wheel and SDK installations passed on Linux, macOS and Windows. An anonymous download verified all 13 artifact hashes in the public release manifest. The downloaded wheel passed the clean CLI, pinned skill round-trip and stdio smoke, and the downloaded SDK passed a clean Node import. [Public release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.5.1) · [Release candidate CI](https://github.com/saifmodan2006/FinTessera/actions/runs/47674681853)
+
+- The GHCR release build passed installation, skills and stdio checks. The registry denied the push, and `0.5.0` was unavailable to anonymous registry clients. PyPI and npm publication require an account owner to set up their publishing access. [Distribution guide](REGISTRY-DISTRIBUTION.md)
+
 ## Payable and receivable aging
 
 - Structured invoice import, document review and foreign invoice drafts carry optional due dates into invoice evidence. The dated report handles partial payments, dated reversals, separate tenant scope and legacy invoices without due dates. It is available in the Invoices view, the REST API, the TypeScript SDK and the read-only stdio tool catalog.
-- A Linux container passed 28 targeted accounting, subledger, document, FX and MCP tests. The aging regression verified every bucket boundary, exact outstanding totals, cutoff handling, and tenant isolation. Web TypeScript and SDK fixture checks passed.
+- A Linux container passed 28 targeted accounting, subledger, document, FX and MCP tests. PostgreSQL acceptance matched an overdue partial balance of 22,400 paise. Chromium matched a separate 20,000-paise balance and verified accessibility and page width at desktop, tablet and mobile sizes. [Aging CI](https://github.com/saifmodan2006/FinTessera/actions/runs/47675033244)
 
 ## Post-release SDK work
 
@@ -58,6 +64,10 @@
 ## Three-way purchase matching development
 
 - Four Linux REST and stdio tests passed. The synthetic purchase order reconciled two goods receipts and a supplier invoice for 1,250 paise. A variance case identified a mismatched supplier, quantity differences, a 5-paise unit price difference and a 30-paise invoice arithmetic difference. Duplicate references and unauthenticated requests were rejected. The ledger stayed unchanged. [Three-way matching guide](THREE-WAY-MATCH.md)
+
+## Standalone connector development
+
+- The experimental sales invoice contract defines discovery, scoped paginated reads and exact ID readback. A local CSV example exposes two synthetic invoices and hashes the retained input. Four Linux tests passed for the example, covering exact paise totals, page boundaries, identifiers, negative readback and company scope.
 
 
 ## Local verification on 6 December 2026
