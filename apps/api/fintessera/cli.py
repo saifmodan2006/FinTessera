@@ -30,6 +30,9 @@ def main():
     skills.add_argument("--sha256", help="Require a reviewed skill fingerprint during installation")
     skills.add_argument("--version", help="Require the matching FinTessera version")
     skills.add_argument("--root", type=Path, default=Path("skills"))
+    reviewed = commands.add_parser("reviewed-skill", help="Inspect or import the pinned external accounting reference")
+    reviewed.add_argument("--source", type=Path, help="Read a local copy of the two pinned files instead of downloading them")
+    reviewed.add_argument("--review-dir", type=Path, help="Copy the reference to a documentation review directory")
     commands.add_parser("agents", help="List available deterministic agents")
     agent = commands.add_parser("agent", help="Run an agent against the authenticated workspace")
     agent.add_argument("name")
@@ -85,6 +88,11 @@ def main():
     serve.add_argument("--port", type=int, default=8088)
     args = parser.parse_args()
     try:
+        if args.command == "reviewed-skill":
+            from .reviewed_skills import import_reference
+
+            print(json.dumps(import_reference(args.source, args.review_dir), indent=2))
+            return
         if args.command == "doctor" and args.setup:
             from .setup_check import check
 

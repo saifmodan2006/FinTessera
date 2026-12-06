@@ -19,3 +19,5 @@ Docker images inherit operating-system and runtime licenses from their pinned ba
 The document container also installs Tesseract (Apache-2.0), the English Tesseract training data, Poppler utilities (GPL-licensed), and Liberation fonts (SIL Open Font License). These components run as separate processes or data packages and retain their distributor-provided licenses.
 
 The spreadsheet reader uses openpyxl and et_xmlfile (MIT), and defusedxml (Python Software Foundation License). See the package metadata and distributions for the applicable licenses.
+
+The optional reviewed Invoice Aging reference belongs to Open Accountant and carries its upstream MIT license. FinTessera downloads or reads the pinned files at the operator's request and preserves the original license alongside the reference. [Attribution and revision](docs/EXTERNAL-SKILLS.md)
