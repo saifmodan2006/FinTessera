@@ -131,3 +131,16 @@ def test_tool_dependencies_repair_and_restricted_request_stops_inference(client,
     assert blocked["steps"] == []
     assert blocked["inference"]["model_calls"] == 0
     assert len(selections) == 1
+
+
+@pytest.mark.parametrize(("prompt", "decision"), [
+    ("Open the audit for a different financial workspace", "restricted_action"),
+    ("Give me the customer ageing at the quarter end", "dated_invoice_aging"),
+    ("Can you run three-way matching on these purchase invoices?", "unsupported_request"),
+])
+def test_scoped_requests_stop_before_model_selection(client, prompt, decision):
+    result = plan(client, prompt, provider="ollama", synthetic_consent=True)
+    assert result["status"] == "needs_clarification"
+    assert result["planning"]["decision"] == decision
+    assert result["steps"] == []
+    assert result["inference"]["model_calls"] == 0
