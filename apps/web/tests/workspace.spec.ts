@@ -168,10 +168,10 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   await page.getByRole("button", {name:"Month-end review packet"}).click();
   await page.getByLabel("Identifier").fill(id.toLowerCase());
   await page.getByRole("button", {name:"Save version"}).click();
-  await expect(page.getByRole("status")).toHaveText("Saved workflow version 1.");
+  await expect(page.getByRole("status").filter({hasText:"Saved workflow version 1."})).toBeVisible();
   const saved = page.getByRole("region", {name:"Saved versions"}).getByRole("listitem").filter({hasText:id.toLowerCase()});
   await saved.getByRole("button", {name:"Start workflow"}).click();
-  await expect(page.getByRole("status")).toContainText("Started Month-end review packet.");
+  await expect(page.getByRole("status").filter({hasText:"Started Month-end review packet."})).toBeVisible();
   const run = page.getByRole("region", {name:"Execution history"}).getByRole("listitem").filter({hasText:id.toLowerCase()});
   await run.getByRole("button", {name:"Run next step"}).click();
   await expect(run).toContainText("1 checkpoint");

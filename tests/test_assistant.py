@@ -101,3 +101,10 @@ def test_compatibility_endpoint_must_use_tls(monkeypatch):
     monkeypatch.setenv("FINTESSERA_COMPATIBLE_MODEL", "fixture-model")
     monkeypatch.setenv("FINTESSERA_COMPATIBLE_ENDPOINT", "http://inference.example.invalid/chat")
     assert "compatible" not in {item.id for item in providers.configured()}
+    monkeypatch.setenv("FINTESSERA_COMPATIBLE_ALLOW_LOOPBACK", "1")
+    assert "compatible" not in {item.id for item in providers.configured()}
+    monkeypatch.setenv("FINTESSERA_COMPATIBLE_ENDPOINT", "http://127.0.0.1:18080/chat")
+    monkeypatch.delenv("FINTESSERA_COMPATIBLE_API_KEY", raising=False)
+    assert "compatible" in {item.id for item in providers.configured()}
+    monkeypatch.setenv("FINTESSERA_COMPATIBLE_API_KEY", "synthetic-fixture")
+    assert "compatible" not in {item.id for item in providers.configured()}

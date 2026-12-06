@@ -20,6 +20,8 @@ Deterministic planning is the default. To enable an inference provider, configur
 
 The server chooses models and endpoint URLs. Set FINTESSERA_OLLAMA_ENDPOINT when the daemon uses a different address than http://127.0.0.1:11434/api/chat. In Docker Desktop, a loopback-published host Ollama can be reached using http://host.docker.internal:11434/api/chat. Set FINTESSERA_COMPATIBLE_ENDPOINT to the full HTTPS chat-completions URL. FINTESSERA_PROVIDER_TIMEOUT defaults to 20 seconds and accepts values from 1 to 60. The process handles up to two concurrent provider requests.
 
+For a credential-free compatible server in the same network namespace, set FINTESSERA_COMPATIBLE_ALLOW_LOOPBACK to 1 and configure a literal loopback HTTP endpoint. Compatible endpoints that use an API key require HTTPS.
+
 Provider-backed planning is limited to synthetic workspaces and requires explicit consent on each request. Use synthetic prompts. The external request contains the prompt, public check descriptions, and prior check identifiers when supplied. Accounting results, source documents and workspace credentials stay in the accounting service. Only a validated native tool call can select checks. Malformed replies, timeouts and provider failures fall back to deterministic planning with a recorded reason. Provider-supplied token counts are shown when present.
 
 The adapters for OpenAI, Anthropic, Gemini, and configurable endpoints have HTTP contract coverage. Compare the recorded provider and any fallback on each run when assessing live behavior.

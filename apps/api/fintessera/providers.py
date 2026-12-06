@@ -58,6 +58,8 @@ def configured():
         except ValueError:
             continue
         local = name == "ollama" and parsed.hostname in ("localhost", "127.0.0.1", "::1", "host.docker.internal")
+        local = local or (name == "compatible" and not key and parsed.hostname in ("127.0.0.1", "::1")
+                          and os.getenv("FINTESSERA_COMPATIBLE_ALLOW_LOOPBACK") == "1")
         if (not parsed.hostname or parsed.username is not None or parsed.password is not None
                 or parsed.query or parsed.fragment or (parsed.scheme != "https" and not (local and parsed.scheme == "http"))):
             continue

@@ -61,7 +61,7 @@ def main():
             output=target / "web-runtime.cdx.json")
     for name in (f"golden-{version}.json", f"benchmark-{version}.json",
                  f"assistant-deterministic-{version}.json", f"assistant-ollama-{version}.json",
-                 f"erpnext-sandbox-{version}.json"):
+                 f"assistant-compatible-{version}.json", f"erpnext-sandbox-{version}.json"):
         src = ROOT / "dist" / name
         if src.is_file():
             shutil.copyfile(src, target / name)

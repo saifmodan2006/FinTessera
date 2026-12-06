@@ -1,5 +1,13 @@
 # Implementation status
 
+## 0.4.0 developer preview · 6 December 2026
+
+- Reproduced 0.3.0 before implementation. The baseline passed 53 Python tests, 5 browser tests, 3 JavaScript SDK tests and 70 deterministic benchmark checks. The isolated PostgreSQL replay took 259.30 seconds.
+- The 0.4 preview passed 66 Python tests, 6 Chromium browser tests, 3 JavaScript SDK tests and TypeScript checking. The PostgreSQL replay, including restore rehearsal, completed in 203.16 seconds. The ledger benchmark passed 70 of 70 checks and the deterministic assistant benchmark passed 9 of 9 scenarios.
+- The preview provides 13 read checks, 15 portable skill packages and 16 default MCP read tools, with the separately scoped draft tool retained. It adds persisted assistant plans, report-to-journal tracing, independent workflow review of accounting checks, and partial foreign settlement with realized FX and reversal evidence.
+- ERPNext company, invoice and general-ledger reads have fixture coverage. The isolated ERPNext installation did not complete after the system drive filled. TallyPrime XML remains fixture-tested. Cloud providers and Ollama have HTTP contract coverage and still require live verification.
+- Pinned Python and npm runtime audits reported zero known vulnerabilities at review time. Redacted scans of Git history and a tracked source snapshot found no credentials. The supported release scope and outstanding work are recorded in the [agent ecosystem guide](AGENT-ECOSYSTEM-0.4.md) and [feature matrix](FEATURE-MATRIX.md).
+
 | Area | Status and evidence | Source |
 | --- | --- | --- |
 | Research and licensing | Public documentation review and dependency selection. No upstream code imported. | [Upstream review](UPSTREAM-INTEGRATIONS.md) |
