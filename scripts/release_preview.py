@@ -61,6 +61,8 @@ def main():
         raise SystemExit("npm is required")
     command(sys.executable, "-m", "build", "--outdir", str(target))
     command(npm, "pack", "./packages/sdk", "--pack-destination", str(target))
+    command("git", "archive", "--format=zip", f"--prefix=fintessera-{version}/",
+            f"--output={target / f'fintessera-source-{version}.zip'}", "HEAD")
     bundle(version, target)
     command(sys.executable, "-m", "pip_audit", "-r", "requirements.lock", "--disable-pip", "--no-deps",
             "--format", "cyclonedx-json", "--output", str(target / "python-runtime.cdx.json"))
