@@ -13,6 +13,7 @@ from .connectors import capabilities
 from .evidence_graph import report_sources, trace
 from .exceptions import inbox
 from .subledger import AgingReport, InvoiceDirection, aging, invoice_balances
+from .procurement import PurchaseMatch, compare as compare_purchase
 from .workflows import runs as workflow_runs
 from .ledger import authenticate, chart, readback, report, simulate, verification
 from .models import Workspace
@@ -121,6 +122,12 @@ def server():
         """Report payable or receivable aging in INR minor units as of an explicit date."""
         with read() as db:
             return aging(db, tenant, direction, as_of)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def compare_purchase_documents(documents: PurchaseMatch) -> dict[str, Any]:
+        """Compare supplied purchase, receipt and invoice lines and report review exceptions."""
+        with read():
+            return compare_purchase(documents)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def list_exceptions() -> list[dict[str, str]]:

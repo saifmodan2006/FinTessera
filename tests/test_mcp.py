@@ -7,6 +7,7 @@ from mcp.client.stdio import stdio_client
 from fastapi.testclient import TestClient
 
 from fintessera.api import create_app
+from tests.test_procurement import purchase_example
 
 
 def test_mcp_stdio_discovery_and_execution(tmp_path):
@@ -24,7 +25,7 @@ def test_mcp_stdio_discovery_and_execution(tmp_path):
                 init = await session.initialize()
                 assert init.serverInfo.name == "FinTessera"
                 tools = (await session.list_tools()).tools
-                assert len(tools) == 19
+                assert len(tools) == 20
                 assert {"list_posted_invoices", "list_exceptions", "get_evidence_graph"} <= {tool.name for tool in tools}
                 assert not (await session.call_tool("list_exceptions", {})).isError
                 assert all(tool.annotations.readOnlyHint for tool in tools)
@@ -32,6 +33,9 @@ def test_mcp_stdio_discovery_and_execution(tmp_path):
                 assert not aging.isError
                 assert aging.structuredContent["outstanding_minor"] == 0
                 assert (await session.call_tool("get_invoice_aging", {"direction": "all"})).isError
+                matched = await session.call_tool("compare_purchase_documents", {"documents": purchase_example()})
+                assert not matched.isError
+                assert matched.structuredContent["status"] == "matched"
                 assert not (await session.call_tool("list_accounting_checks", {})).isError
                 assert not (await session.call_tool("list_accounting_check_skills", {})).isError
                 connector = await session.call_tool("inspect_connector", {"connector": "erpnext"})

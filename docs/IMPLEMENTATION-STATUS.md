@@ -61,6 +61,10 @@
 
 - Eleven Linux connector tests passed. The new cases retrieved two exact fixture pages, checked scope and page bounds, and verified that HTTP 429 was surfaced without retry. The earlier sandbox receipt covers the original one-page readers.
 
+## Three-way purchase matching development
+
+- Four Linux REST and stdio tests passed. The synthetic purchase order reconciled two goods receipts and a supplier invoice for 1,250 paise. A variance case identified a mismatched supplier, quantity differences, a 5-paise unit price difference and a 30-paise invoice arithmetic difference. Duplicate references and unauthenticated requests were rejected. The ledger stayed unchanged. [Three-way matching guide](THREE-WAY-MATCH.md)
+
 ## Standalone connector development
 
 - The experimental sales invoice contract defines discovery, scoped paginated reads and exact ID readback. A local CSV example exposes two synthetic invoices and hashes the retained input. Four Linux tests passed for the example, covering exact paise totals, page boundaries, identifiers, negative readback and company scope.

@@ -12,7 +12,10 @@ from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import access, agents, assistant, bank_feed, evidence_graph, exceptions, fx, gst, intake, ledger, scheduler, subledger, workflows
+from . import (
+    access, agents, assistant, bank_feed, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
+    scheduler, subledger, workflows,
+)
 from .connectors import capabilities
 from .db import database, migrate
 from .demo import seed
@@ -301,6 +304,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     @app.post("/gst/compare")
     def gst_compare(data: gst.Reconciliation, actor: Actor):
         return gst.compare(data)
+
+    @app.post("/procurement/three-way-match")
+    def procurement_match(data: procurement.PurchaseMatch, actor: Actor):
+        return procurement.compare(data)
 
     @app.get("/agents")
     def agents_list(actor: Actor):
