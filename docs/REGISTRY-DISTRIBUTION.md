@@ -1,6 +1,6 @@
 # Registry distribution
 
-The GitHub prerelease provides the current public installation artifacts. The registry workflows accept only an existing release tag and run from the first-party `main` branch. The package workflow compares the downloaded assets to the public release manifest before passing them to the selected publisher. It then attempts a clean, anonymous installation in a separate job. [GitHub prerelease](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.5.1)
+The GitHub prerelease provides the current public installation artifacts. The registry workflows accept only an existing release tag and run from the first-party `main` branch. The package workflow compares the downloaded assets to the public release manifest before passing them to the selected publisher. It then attempts a clean, anonymous installation in a separate job. [GitHub prerelease](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.6.0)
 
 ## PyPI
 
@@ -14,12 +14,16 @@ The first publication needs an authenticated npm maintainer with authority for t
 
 Dispatch **Publish verified release container** on `main` with the public release tag. The job builds from that tag and checks the installed CLI, skills, seeded trial balance and stdio MCP before pushing the versioned image to the repository owner's namespace. GitHub creates the first package as private. Change its visibility in the package settings, then verify a pull and demo with no GitHub credentials. [Container registry instructions](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 
-The first workflow dispatch passed the image build and smoke checks. GHCR denied the manifest push, and an anonymous inspection found no public image. The package owner needs to verify write access for this repository and namespace before retrying publication. [Workflow evidence](https://github.com/saifmodan2006/FinTessera/actions/runs/47674415677)
+The initial manifest push was denied after successful registry login. A subsequent dispatch published 0.5.1 into the existing public package. The v0.6.0 dispatch also succeeded. A separate, unauthenticated hosted runner pulled the published amd64 image and verified the synthetic CLI, read-only stdio MCP and skill installation. [GHCR package](https://github.com/saifmodan2006/FinTessera/pkgs/container/fintessera) · [Publication and anonymous smoke](https://github.com/saifmodan2006/FinTessera/actions/runs/47688970270)
+
+```sh
+docker pull ghcr.io/saifmodan2006/fintessera:0.6.0
+```
 
 ## MCP and skills directories
 
-The official MCP Registry requires a verified namespace and a supported published package or remote endpoint. Use the GitHub namespace `io.github.saifmodan2006/fintessera` after a supported distribution is public. Glama accepts submissions from public repositories. External directories each have their own owner sign-in and submission steps. [Official Registry requirements](https://github.com/modelcontextprotocol/registry/blob/main/docs/reference/server-json/official-registry-requirements.md) · [Glama FAQ](https://glama.ai/mcp/faq)
+The Docker demo for the official MCP Registry starts with synthetic books, uses no credentials, and exposes only the read catalog. Its workflow verifies the public container using an anonymous pull and the official MCP client before attempting GitHub OIDC publication. Glama accepts submissions from public repositories. External directories each have their own owner sign-in and submission steps. [Official Registry requirements](https://github.com/modelcontextprotocol/registry/blob/main/docs/reference/server-json/official-registry-requirements.md) · [Glama FAQ](https://glama.ai/mcp/faq)
 
 ## GitHub Marketplace
 
-The FinTessera verification action is usable from the repository. Marketplace requires a standalone public action repository with root action metadata and the account owner's Marketplace Developer Agreement. [Publication requirements](https://docs.github.com/en/actions/how-tos/create-and-publish-actions/publish-in-github-marketplace)
+The released standalone verification action can be referenced by repository and tag. To list it, open its root `action.yml` on GitHub and follow the Release Action banner. The owner must accept the Marketplace Developer Agreement if GitHub prompts for it and choose the listing category. [Released action](https://github.com/saifmodan2006/fintessera-verify-action/releases/tag/v0.1.0) · [Publication requirements](https://docs.github.com/en/actions/how-tos/create-and-publish-actions/publish-in-github-marketplace)
