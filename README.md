@@ -6,6 +6,8 @@
 
 FinTessera is a local-first accounting automation preview. Turn a structured invoice into a balanced journal, simulate the effect on the books, approve the reviewed entry, then compare the posted lines with the original proposal and source evidence. The demo runs with synthetic INR books and no paid AI account.
 
+[Latest developer preview](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.5.1) · [Installation profiles](docs/INSTALL.md) · [Public documentation](https://saifmodan2006.github.io/FinTessera/)
+
 ![FinTessera running in a desktop browser](docs/screenshots/0.3/workspace-1440.png)
 
 ## Five-minute start
@@ -13,6 +15,8 @@ FinTessera is a local-first accounting automation preview. Turn a structured inv
 Requires Docker with Compose.
 
 ```sh
+git clone --branch v0.5.1 --depth 1 https://github.com/saifmodan2006/FinTessera.git
+cd FinTessera
 docker compose up -d --build --wait
 ```
 
@@ -29,12 +33,15 @@ Open [API documentation](http://127.0.0.1:8088/docs) for endpoints and request s
 ## What works
 
 - Exact INR double-entry posting, fiscal-period enforcement, reversals, trial balance, balance sheet totals and profit and loss.
-- Structured invoice imports with source hashes. Bank CSV review with exact cash matches, duplicates and uncategorized transactions.
+- Structured invoice imports with source hashes, PDF extraction review and local OCR. Bank CSV, OFX and spreadsheet review with exact cash matches, duplicates and uncategorized transactions.
 - Normalized purchase-to-GSTR-2B comparison with duplicate and discrepancy review.
 - Persistent review states, separate approver identity, token expiry, single-use posting and readback evidence.
 - Conversational plans over 13 accounting checks, 17 portable accounting skills and 18 reader-only stdio MCP tools.
 - Original-currency payments and partial invoice settlement with dated INR cash and realized exchange gains and losses.
-- ERPNext company, sales invoice and general-ledger reads with HTTP contract coverage.
+- Versioned workflows with scheduled reads, human review checkpoints and digest-checked export and import.
+- ERPNext company and posting account reads verified in a synthetic sandbox. Populated invoice and ledger reads and the TallyPrime XML adapter have fixture coverage. [Connector verification](docs/INTEGRATIONS.md)
+
+For a standalone installation, download the Python wheel, npm tarball, MCP bundle or Agent Skills archive from the release. The installation guide lists dependencies and verifies the published paths. [Downloads and checksums](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.5.1) · [Installation profiles](docs/INSTALL.md)
 
 ## Development
 
@@ -67,24 +74,4 @@ npm run test:e2e --prefix apps/web
 
 The golden scenario creates and removes its own synthetic Compose project. Run Playwright with the default Compose project up. See [architecture](docs/ARCHITECTURE.md), [integrations and MCP](docs/INTEGRATIONS.md), [bench methodology](docs/BENCHMARKS.md), [implementation status](docs/IMPLEMENTATION-STATUS.md), [feature matrix and roadmap](docs/FEATURE-MATRIX.md), and [release artifacts](docs/RELEASE.md).
 
-Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md). Original source is licensed under [MIT](LICENSE). Third-party dependencies retain their terms.
-## 0.2 expansion
-
-The workspace now includes a PDF and local OCR review queue, posted invoice balances and partial payments, OFX imports, two-journal bank matching, and a versioned workflow editor. See the [expansion guide](docs/EXPANSION-0.2.md) and [security review](docs/SECURITY-0.2.md).
-
-Run the original and expanded scenarios together against isolated PostgreSQL services with python scripts/golden.py --expanded. The expansion checks document review, payment allocation, evidence, bank import and persisted workflow review after restart.
-## 0.3 developer preview
-
-Managed workspace members can sign in using an operator-enrolled account. The standalone parser container runs offline. The workspace now supports recurring read-side workflows, forward branching, limited spreadsheet imports and foreign invoice quotation with an exact dated rate.
-
-Read the [developer documentation](http://127.0.0.1:3017/docs), [release notes](docs/RELEASE-0.3.md), [security controls](docs/SECURITY-0.3.md), [connector guide](docs/CONNECTOR-DEVELOPMENT.md), and [roadmap](docs/ROADMAP.md). Run python scripts/golden.py --expanded --preview for the PostgreSQL developer-preview checks.
-
-## 0.4 developer preview
-
-Open **Agents** to propose accounting checks, review the selected tools, and run the plan. Use the deterministic planner without credentials or configure one of the supported inference providers for an explicitly synthetic workspace. The [agent ecosystem guide](docs/AGENT-ECOSYSTEM-0.4.md) covers provider setup, evaluation and FX settlements.
-
-## 0.5 developer preview
-
-Use the [reliability and client setup guide](docs/RELIABILITY-0.5.md) for the lightweight installation, planner evaluation, skill pinning and MCP settings.
-
-[Installation profiles](docs/INSTALL.md) · [Public documentation](https://saifmodan2006.github.io/FinTessera/) · [Contributor starting points](docs/CONTRIBUTOR-START.md)
+Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md). Original source is licensed under [MIT](LICENSE). Third-party dependencies retain their terms. [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Contributor starting points](docs/CONTRIBUTOR-START.md)
