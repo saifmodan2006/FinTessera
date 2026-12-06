@@ -4,7 +4,7 @@ from time import time
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from sqlalchemy import BigInteger, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -51,7 +51,19 @@ class Branch(Input):
     unbalanced_next: Annotated[int, Field(strict=True, ge=2, le=13)]
 
 
-Node = Annotated[Report | Simulation | Branch, Field(discriminator="kind")]
+class AccountingCheck(Input):
+    kind: Literal["accounting_check"]
+    agent: Annotated[str, Field(min_length=1, max_length=50)]
+
+    @field_validator("agent")
+    @classmethod
+    def catalogued_check(cls, name):
+        if name not in agents.AGENTS:
+            raise ValueError("Select a catalogued accounting check")
+        return name
+
+
+Node = Annotated[Report | Simulation | Branch | AccountingCheck, Field(discriminator="kind")]
 
 
 class Workflow(Input):
@@ -86,6 +98,9 @@ TEMPLATES = [
      "nodes": [{"kind": "bank_review"}, {"kind": "trial_balance"}]},
     {"id": "receivable-review", "title": "Outstanding invoices review",
      "nodes": [{"kind": "invoice_review"}, {"kind": "human_review"}]},
+    {"id": "evidence-review", "title": "Posted journal and report evidence review",
+     "nodes": [{"kind": "accounting_check", "agent": "source-integrity"},
+               {"kind": "accounting_check", "agent": "report-evidence"}, {"kind": "human_review"}]},
 ]
 
 
@@ -184,6 +199,8 @@ def evaluate(db, tenant, node):
 
     if isinstance(node, Simulation):
         return ledger.simulate(db, tenant, node.proposal)
+    if isinstance(node, AccountingCheck):
+        return agents.run_for_workspace(db, tenant, node.agent)
     if node.kind == "trial_balance":
         return agents.review_trial_balance(db, tenant)
     if node.kind == "bank_review":

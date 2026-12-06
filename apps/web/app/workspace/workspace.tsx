@@ -291,6 +291,32 @@ function Dashboard({ api, version }: { api: Api; version: number }) {
   </>;
 }
 
+type Graph = {
+  nodes: {id: string; label: string; kind: string}[];
+  edges: {from: string; to: string; relation: string}[];
+};
+
+function EvidenceTrace({ api, path, version }: {api: Api; path: string; version: number}) {
+  return <Resource<Graph> api={api} path={path} version={version}>
+    {graph => <ol className="evidence-list">{graph.nodes.map(node =>
+      <li key={node.id}><strong>{node.label}</strong> · {human(node.kind)}
+        <ul>{graph.edges.filter(edge => edge.from === node.id).map(edge =>
+          <li key={edge.to + edge.relation}>{human(edge.relation)} {graph.nodes.find(candidate => candidate.id === edge.to)?.label}</li>
+        )}</ul>
+      </li>
+    )}</ol>}
+  </Resource>;
+}
+
+function downloadJson(name: string, value: unknown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function Ledger({ api, version }: {api: Api; version: number}) {
   const [error, setError] = useState("");
   const [trace, setTrace] = useState<string>();
@@ -298,12 +324,7 @@ function Ledger({ api, version }: {api: Api; version: number}) {
     setError("");
     try {
       const evidence = await api<unknown>(`/journals/${id}/verification`);
-      const url = URL.createObjectURL(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }));
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `verification-${id}.json`;
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadJson(`verification-${id}.json`, evidence);
     } catch (err) { setError((err as Error).message); }
   }
   return <>
@@ -313,13 +334,7 @@ function Ledger({ api, version }: {api: Api; version: number}) {
         <strong>{money(item.lines.reduce((sum, line) => sum + line.debit, 0))}</strong></summary>
         <div className="detail-body"><JournalLines lines={item.lines} />
           <details onToggle={event => { if (event.currentTarget.open) setTrace(item.id); }}><summary>Trace evidence</summary>
-            {trace === item.id && <Resource<{nodes: {id: string; label: string; kind: string}[]; edges: {from: string; to: string; relation: string}[]}>
-              api={api} path={"/journals/" + item.id + "/evidence-graph"} version={version}>
-              {graph => <ol className="evidence-list">{graph.nodes.map(node =>
-                <li key={node.id}><strong>{node.label}</strong> · {human(node.kind)}
-                  <ul>{graph.edges.filter(edge => edge.from === node.id).map((edge, index) =>
-                    <li key={index}>{human(edge.relation)} {graph.nodes.find(candidate => candidate.id === edge.to)?.label}</li>)}</ul></li>)}</ol>}
-            </Resource>}
+            {trace === item.id && <EvidenceTrace api={api} path={"/journals/" + item.id + "/evidence-graph"} version={version} />}
           </details>
           <button className="button" onClick={() => download(item.id)}><ArrowDownToLine size={16} aria-hidden /> Download verification</button></div>
       </details>)}{items.length === 0 && <p className="empty">No posted journals.</p>}</div>}</Resource>
@@ -333,9 +348,14 @@ export function JournalLines({ lines }: { lines: Journal["lines"] }) {
 
 function Reports({ api, version }: { api: Api; version: number }) {
   const [through, setThrough] = useState("");
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [selected, setSelected] = useState<string>();
+  const query = through ? "?through=" + encodeURIComponent(through) : "";
   return <>
-    <label className="report-date">Through posting date <input type="date" value={through} onChange={event => setThrough(event.target.value)} /></label>
-    <Resource<Totals> api={api} path={through ? `/reports?through=${through}` : "/reports"} version={version}>{data => <>
+    <label className="report-date">Through posting date <input type="date" value={through} onChange={event => {
+      setThrough(event.target.value); setSelected(undefined);
+    }} /></label>
+    <Resource<Totals> api={api} path={"/reports" + query} version={version}>{data => <>
       <div className="metrics">
         <div className="metric"><span>Assets</span><strong>{money(data.asset)}</strong></div>
         <div className="metric"><span>Liabilities</span><strong>{money(data.liability)}</strong></div>
@@ -348,5 +368,24 @@ function Reports({ api, version }: { api: Api; version: number }) {
           ["Total", "", money(data.debits), money(data.credits), ""],
         ]} empty="No account balances available." /></section>
     </>}</Resource>
+    <details className="panel" onToggle={event => setEvidenceOpen(event.currentTarget.open)}>
+      <summary className="panel-heading">Report evidence</summary>
+      {evidenceOpen && <Resource<{totals: Totals; truncated: boolean; contribution_limit: number;
+        contributions: {account: string; journal: string; booked: string; debit_minor: number; credit_minor: number}[]}>
+        api={api} path={"/reports/evidence" + query} version={version}>{data => <>
+          <div className="panel-heading">
+            {data.truncated && <p>Showing the latest {data.contribution_limit} account and journal contributions.</p>}
+            <button type="button" className="button" onClick={() => downloadJson("report-evidence.json", data)}>Download report evidence</button>
+          </div>
+          <Table headings={["Account", "Posting date", "Debit", "Credit", "Evidence"]}
+            rows={data.contributions.map(item => [item.account, item.booked, money(item.debit_minor), money(item.credit_minor),
+              <button type="button" key={item.journal + item.account} className="button"
+                onClick={() => setSelected(item.journal)}>Trace journal</button>,
+            ])} empty="No posted journals contribute to this report." />
+          {selected && <section className="detail-body" aria-label="Selected journal evidence">
+            <EvidenceTrace api={api} path={"/journals/" + selected + "/evidence-graph"} version={version} />
+          </section>}
+        </>}</Resource>}
+    </details>
   </>;
 }

@@ -10,9 +10,10 @@ const NAMES = {
   trial_balance: "Check trial balance", bank_review: "Review bank exceptions",
   invoice_review: "Review outstanding invoices", human_review: "Pause for independent review",
   simulate: "Simulate journal", branch: "Branch on trial balance", scheduler_failure: "Scheduled step failed",
+  accounting_check: "Run accounting check",
 };
 type NodeKind = Exclude<keyof typeof NAMES, "scheduler_failure">;
-type Node = { kind: NodeKind; proposal?: unknown; balanced_next?: number; unbalanced_next?: number };
+type Node = { kind: NodeKind; proposal?: unknown; balanced_next?: number; unbalanced_next?: number; agent?: string };
 type Definition = { title: string; nodes: Node[] };
 type Version = Definition & { slug: string; version: number };
 type Execution = { id: string; slug: string; version: number; owner: string; status: string; checkpoint: number;
@@ -30,6 +31,7 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
   const [no, setNo] = useState("");
   const [interval, setIntervalValue] = useState("3600");
   const [add, setAdd] = useState<NodeKind>("trial_balance");
+  const [agent, setAgent] = useState("audit");
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,7 +58,8 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
     setError("");
     try {
       const node: Node = add === "simulate" ? {kind: add, proposal: JSON.parse(proposal)}
-        : add === "branch" ? {kind: add, balanced_next: Number(yes), unbalanced_next: Number(no)} : {kind: add};
+        : add === "branch" ? {kind: add, balanced_next: Number(yes), unbalanced_next: Number(no)}
+        : add === "accounting_check" ? {kind: add, agent} : {kind: add};
       setNodes([...nodes, node]);
     } catch { setError("Enter a valid proposal JSON object to add this step."); }
   }
@@ -91,7 +94,9 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
         <label>Identifier<input required pattern={"[a-z0-9][a-z0-9\\-]{0,59}"} value={slug} disabled={version > 0} onChange={event => setSlug(event.target.value)} /></label>
         <label>Workflow title<input required maxLength={100} value={title} onChange={event => setTitle(event.target.value)} /></label>
         <ol className="workflow-steps">
-          {nodes.map((node, i) => <li key={i}><strong>{NAMES[node.kind]}</strong>{node.kind === "branch" && <p>Balanced → {node.balanced_next} · Unbalanced → {node.unbalanced_next}</p>}<span className="actions">
+          {nodes.map((node, i) => <li key={i}><strong>{NAMES[node.kind]}</strong>
+            {node.kind === "branch" && <p>Balanced → {node.balanced_next} · Unbalanced → {node.unbalanced_next}</p>}
+            {node.agent && <p>{node.agent.replaceAll("-", " ")}</p>}<span className="actions">
             <button type="button" className="button" aria-label={"Move step " + (i + 1) + " up"} disabled={i === 0} onClick={() => move(i, -1)}>Up</button>
             <button type="button" className="button" aria-label={"Move step " + (i + 1) + " down"} disabled={i === nodes.length - 1} onClick={() => move(i, 1)}>Down</button>
             <button type="button" className="button" aria-label={"Remove step " + (i + 1)} onClick={() => setNodes(nodes.filter((_, j) => j !== i))}>Remove</button>
@@ -100,6 +105,11 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
         <label>Step type<select value={add} onChange={event => setAdd(event.target.value as NodeKind)}>
           {Object.entries(NAMES).filter(([key]) => key !== "scheduler_failure").map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select></label>
+        {add === "accounting_check" && <Resource<{id:string; purpose:string}[]> api={api} path="/agents" version={0}>
+          {items => <label>Accounting check<select value={agent} onChange={event => setAgent(event.target.value)}>
+            {items.map(item => <option key={item.id} value={item.id}>{item.purpose}</option>)}
+          </select></label>}
+        </Resource>}
         {add === "branch" && <>
           <p>Enter forward step numbers. To end the workflow, use one past the final step.</p>
           <label>Step if balanced<input type="number" min={2} max={13} value={yes} onChange={event => setYes(event.target.value)} /></label>

@@ -46,3 +46,16 @@ def test_workflow_cancellation_is_terminal(client):
     assert client.post(route, headers=READ, content=b"").status_code == 403
     assert client.post(route, headers=PREP, content=b"").json()["status"] == "cancelled"
     assert advance(client, run, 0).status_code == 409
+
+
+def test_accounting_check_is_catalogued_and_preserves_review_gate(client):
+    before = client.get("/reports", headers=READ).json()
+    assert save(client, [{"kind": "accounting_check", "agent": "post-journal"}]).status_code == 422
+    assert save(client, [{"kind": "accounting_check", "agent": "source-integrity"}, {"kind": "human_review"}]).status_code == 201
+    run = client.post("/workflows/close/1/start", headers=PREP, content=b"").json()["id"]
+    paused = advance(client, run, 0).json()
+    assert paused["status"] == "awaiting_review"
+    assert paused["results"][0]["result"]["result"]["verified"] == 4
+    assert advance(client, run, 1).status_code == 403
+    assert advance(client, run, 1, APPROVER).json()["status"] == "completed"
+    assert client.get("/reports", headers=READ).json() == before

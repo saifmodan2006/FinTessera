@@ -107,7 +107,12 @@ test("plans and runs accounting checks and reopens the saved evidence", async ({
   await page.getByRole("button", { name: request, exact: true }).first().click();
   await expect(page.getByText("audit findings", { exact: false })).toBeVisible();
   await page.getByText("audit findings", { exact: false }).click();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: testInfo.outputPath("accounting-assistant.png"), fullPage: true });
+  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await page.getByText("Report evidence", { exact: true }).click();
+  await page.getByRole("button", { name: "Trace journal" }).first().click();
+  await expect(page.getByRole("region", { name: "Selected journal evidence" })).toContainText("Source evidence");
 });
 
 

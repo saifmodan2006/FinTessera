@@ -6,6 +6,7 @@
 - Added duplicate review, report evidence, expense movement, foreign exposure and journal integrity checks.
 - Added original-currency partial settlement with dated INR cash, realized gain or loss, authorization revalidation and reversal evidence.
 - Added MCP discovery and execution for deterministic accounting checks, SDK and CLI commands, and ERPNext company and general-ledger reads.
+- Added deterministic accounting checks to versioned workflows, with a template for independent review of journal and report evidence.
 
 ## 0.3.0 developer preview · 2026-12-06
 

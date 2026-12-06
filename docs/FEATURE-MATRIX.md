@@ -43,5 +43,6 @@
 | Accounting checks | 13 executable read checks, 15 portable skills and synthetic plan evaluations | Payroll, inventory, fixed assets, budgets, forecasting, statutory packs and registry dependency management |
 | FX | Dated original-currency partial settlements, INR carrying-basis release, realized FX and reversal evidence | Unrealized adjustment, reporting currency, foreign bank reconciliation |
 | Evidence and MCP | Account-to-journal contributions, 16 default stdio readers, existing optional draft tool | External source lineage, purpose-built client installs, registry publication |
+| Workflows | Catalogued accounting check nodes in manual and scheduled definitions, evidence-review template with a human checkpoint | Event triggers, version diffs, arbitrary skill execution and additional branching |
 | Integrations | ERPNext company, submitted sales invoice and GL read contracts, TallyPrime XML fixtures, local CSV/OFX/XLSX | ERP product production verification, connector writes and additional authorized provider accounts |
 | Release | Local source and distribution packaging | Ownership and credentials for public registries, external security and accounting review |

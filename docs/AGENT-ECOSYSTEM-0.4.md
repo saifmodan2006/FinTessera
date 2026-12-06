@@ -33,6 +33,8 @@ The adapters for OpenAI, Anthropic, Gemini, and configurable endpoints have HTTP
 
 The [JavaScript SDK](../packages/sdk/README.md) exposes the same plan and execution calls. MCP clients can discover and run deterministic checks with list_accounting_checks and run_accounting_check, and read statement evidence with get_report_evidence. The default gateway exposes 16 read tools. The optional draft credential keeps approval and execution in the existing accounting controls.
 
+Use **Run accounting check** in the workflow editor to schedule a catalogued check or combine it with other workflow steps. The posted journal and report evidence template runs both checks, stores their checkpoint results, and then pauses for independent review.
+
 Use the synthetic scenario set for repeatable comparison. Without an origin, the evaluator seeds a fresh local database for every invocation.
 
     python scripts/bench_assistant.py --output dist/assistant-deterministic-0.4.0.json

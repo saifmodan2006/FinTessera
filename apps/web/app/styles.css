@@ -167,6 +167,7 @@ td:last-child,th:last-child { padding-right:19px; }
 .assistant-form { display:grid; gap:14px; padding:16px 19px; }
 .assistant-form label { display:grid; gap:6px; }
 .assistant-form :is(textarea,select) { width:100%; min-width:0; font:inherit; color:var(--ink); }
+.assistant-form textarea { padding:8px 10px; border:1px solid #95a89b; border-radius:4px; resize:vertical; }
 .assistant-form .assistant-consent { display:flex; align-items:flex-start; }
 .assistant-steps { margin:0; padding:12px 32px; overflow-wrap:anywhere; }
 .assistant-steps li + li { margin-top:10px; }
