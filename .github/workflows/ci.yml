@@ -23,6 +23,7 @@ jobs:
       - run: python -m pip_audit -r requirements.lock --disable-pip --no-deps
       - run: npm ci --prefix apps/web
       - run: npm run typecheck --prefix apps/web
+      - run: node --test extensions/github-action/verify.test.mjs
       - run: npm audit --prefix apps/web --omit=dev
       - run: npm exec --prefix apps/web playwright -- install --with-deps chromium
       - run: python scripts/golden.py --expanded --preview --browser
