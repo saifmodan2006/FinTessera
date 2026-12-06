@@ -1,5 +1,9 @@
 # Implementation status
 
+## Post-release SDK work
+
+- The TypeScript SDK on `main` can read the connector catalog and trace dated trial-balance totals back to contributing journals. Three SDK tests passed against a loopback HTTP fixture and the running synthetic workspace. The integration test matched the report exactly at 5,445,000 paise in debits, reconciled the contributions to that total, and followed a journal to its verification evidence. This change is available from source on `main`.
+
 ## First public 0.5.0 developer preview · 6 December 2026
 
 - Rechecked all 15 baseline artifact hashes, reproduced 76 baseline Python tests and 70 ledger scenarios, and built the production Docker services in a disposable Compose project. The baseline PostgreSQL run passed in 194.59 seconds. The final candidate passed 77 Python tests, seven Chromium tests, three SDK tests, and TypeScript checking. The final production acceptance run took 178.66 seconds, including the browser, SDK and verification-action checks.

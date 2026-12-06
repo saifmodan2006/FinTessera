@@ -31,6 +31,10 @@ The result contains ledger names, parent groups, available GUIDs, and the source
 
 The stdio server also lists posted invoices, review exceptions, workflow runs and connector capabilities, and retrieves a posted evidence graph. Its five new tools are read-only.
 
+## TypeScript SDK on main
+
+Use `connectors()` for the same capability catalog and `reportEvidence(through)` to inspect the journal contributions behind a dated trial balance. Both work with a workspace reader token. The report includes a `truncated` field for consumers that need to distinguish a complete contribution list from the first 100 entries. [SDK examples](https://github.com/saifmodan2006/FinTessera/tree/main/packages/sdk)
+
 ## Skill bundle
 
 From the checkout or an unpacked skill bundle, use fintessera skills list to see the available playbooks. Install a selected local playbook by running fintessera skills install payment-allocation --target <client-skill-directory>. Add --root if the unpacked skills directory is elsewhere. The installer copies reviewed Markdown files and rejects an existing installation instead of overwriting it.

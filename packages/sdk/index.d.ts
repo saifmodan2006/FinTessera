@@ -5,6 +5,14 @@ export type Workspace = { id: string; name: string; currency: "INR"; synthetic: 
 export type TrialBalance = { currency: "INR"; through: string | null; asset: number; liability: number;
   equity: number; revenue: number; expense: number; profit: number; debits: number; credits: number;
   accounts: { code: string; account: string; type: string; debit: number; credit: number; balance: number }[] };
+export type ReportEvidence = {
+  totals: TrialBalance;
+  contribution_limit: number;
+  truncated: boolean;
+  contributions: { account: string; journal: string; booked: string; debit_minor: number;
+    credit_minor: number; trace_path: string }[];
+};
+export type ConnectorCapability = { id: string; capabilities: string[]; verification: string };
 export type Simulation = { currency: "INR"; digest: string; changes: Record<string, number>;
   profit_change: number; debits: number; credits: number; through: string;
   accounts: {code: string; before: number; change: number; after: number}[] };
@@ -25,9 +33,11 @@ export class FinTessera {
   constructor(options: { origin?: string; token: string });
   workspace(): Promise<Workspace>;
   trialBalance(through?: string): Promise<TrialBalance>;
+  reportEvidence(through?: string): Promise<ReportEvidence>;
   invoices(): Promise<{id: string; journal_id: string; number: string; party: string; booked: string;
     currency: "INR"; direction: "purchase" | "sale"; total: number; paid: number; remaining: number}[]>;
   exceptions(): Promise<{kind: string; reference: string; title: string; state: string; action: string}[]>;
+  connectors(): Promise<ConnectorCapability[]>;
   assistantProviders(): Promise<{ id: string; model: string | null }[]>;
   planChecks(task: { request: string; provider?: string; synthetic_consent?: boolean; previous?: string }): Promise<AssistantRun>;
   runChecks(id: string): Promise<AssistantRun>;

@@ -33,8 +33,13 @@ export class FinTessera {
     const query = through ? `?${new URLSearchParams({ through })}` : "";
     return this.#request(`/reports${query}`);
   }
+  reportEvidence(through) {
+    const query = through ? `?${new URLSearchParams({ through })}` : "";
+    return this.#request(`/reports/evidence${query}`);
+  }
   invoices() { return this.#request("/invoices"); }
   exceptions() { return this.#request("/exceptions"); }
+  connectors() { return this.#request("/connectors"); }
   assistantProviders() { return this.#request("/assistant/providers"); }
   planChecks(task) { return this.#request("/assistant/runs", task); }
   runChecks(id) { return this.#request("/assistant/runs/" + encodeURIComponent(id) + "/execute", {}); }
