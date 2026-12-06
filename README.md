@@ -6,7 +6,7 @@
 
 FinTessera is a local-first accounting automation preview. Turn a structured invoice into a balanced journal, simulate the effect on the books, approve the reviewed entry, then compare the posted lines with the original proposal and source evidence. The demo runs with synthetic INR books and no paid AI account.
 
-![FinTessera running in a desktop browser](docs/screenshots/0.2/workspace-1440.png)
+![FinTessera running in a desktop browser](docs/screenshots/0.3/workspace-1440.png)
 
 ## Five-minute start
 

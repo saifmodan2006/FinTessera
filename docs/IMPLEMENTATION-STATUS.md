@@ -41,3 +41,5 @@
 - The isolated PostgreSQL acceptance run passed the previous workflow suite, plus same-origin cookie handling, separate memberships, offline parser checks, spreadsheet imports, a scheduled branch across restart and foreign invoice posting. Its restore rehearsal matched 16 journal lines, two workflow runs and one document review. Debits and credits both totaled ₹66,318.87.
 - FinTessera Bench passed 70 of 70 synthetic cases. API sample latency was 19.09 ms median and 45.14 ms p95. Five held-out FX cases use independently specified paise results under fixtures/evaluation.
 - npm and pip advisory scans reported no known dependency vulnerabilities. Browser, release, and publication scope are recorded in [Release 0.3](RELEASE-0.3.md) and [Security 0.3](SECURITY-0.3.md).
+- Five Chromium Playwright tests passed. Axe reported zero violations in the audited landing, workspace, document review, workflow and foreign invoice views. See [0.3 screenshots](screenshots/0.3).
+- Three SDK tests passed against fixture and running API services.
