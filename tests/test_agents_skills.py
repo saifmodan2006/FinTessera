@@ -27,13 +27,15 @@ def test_portable_skill_manifest():
         assert (root / name / "examples" / "example.md").is_file()
         assert (root / name / "tests" / "cases.md").is_file()
 
-def test_skill_installer_copies_only_reviewed_documents(tmp_path):
+def test_skill_installer_copies_only_reviewed_documents(tmp_path, monkeypatch):
     import pytest
 
     from fintessera.ledger import LedgerError
+    from fintessera import skill_registry
     from fintessera.skill_registry import install
 
     root = Path(__file__).parents[1] / "skills"
+    monkeypatch.setattr(skill_registry, "version", lambda _: skill_registry.bundle(root)["requires_fintessera"])
     record = install(root, "payment-allocation", tmp_path)
     files = Path(record["installed"])
     assert (files / "SKILL.md").read_bytes() == (root / "payment-allocation" / "SKILL.md").read_bytes()
@@ -44,10 +46,11 @@ def test_skill_installer_copies_only_reviewed_documents(tmp_path):
         install(root, "../unexpected", tmp_path)
 
 
-def test_pin_permission_inspection_and_exact_removal(tmp_path):
+def test_pin_permission_inspection_and_exact_removal(tmp_path, monkeypatch):
     import pytest
 
     from fintessera.ledger import LedgerError
+    from fintessera import skill_registry
     from fintessera.skill_registry import inspect, install, remove
 
     root = Path(__file__).parents[1] / "skills"
@@ -57,7 +60,11 @@ def test_pin_permission_inspection_and_exact_removal(tmp_path):
     assert item["check_permissions"] == ["ledger:read"]
     with pytest.raises(LedgerError):
         install(root, name, tmp_path, item["sha256"], "0.0.0")
-    install(root, name, tmp_path, item["sha256"], item["requires_fintessera"])
+    monkeypatch.setattr(skill_registry, "version", lambda _: "0.0.0")
+    with pytest.raises(LedgerError):
+        install(root, name, tmp_path, item["sha256"], item["bundle_version"])
+    monkeypatch.setattr(skill_registry, "version", lambda _: item["requires_fintessera"])
+    install(root, name, tmp_path, item["sha256"], item["bundle_version"])
     marker = tmp_path / name / "extra.txt"
     marker.write_text("Keep this local file")
     with pytest.raises(LedgerError):

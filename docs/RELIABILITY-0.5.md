@@ -19,6 +19,8 @@ The assistant selects up to four read checks. A recognized request narrows the p
 
 The previous live Qwen run made nine requests. Two returned invalid responses, two timed out, two selected the wrong checks, one omitted a report check, and two were fully correct. Order and accounting assumptions were not independently scored by that run. Four fallback selections appear in its execution record and are excluded from its model score.
 
+The 0.5 repeat used the same model and original prompts. The original model plans were fully correct in five of eight attempted calls. Seven were schema-valid. Three calls fell back, and one request was declined before inference. Nine of nine tasks reached the expected outcome through the complete system. The 8.96-second median includes the locally declined request and fallback execution.
+
 Run the existing holdout or the separate reliability dataset. The expanded evaluator measures provider schema validity, original selections, full plan correctness, completed tasks, blocked unauthorized actions, review, assertions on accounting results, and latency.
 
     python scripts/bench_assistant.py --output dist/assistant-holdout-0.5.0.json

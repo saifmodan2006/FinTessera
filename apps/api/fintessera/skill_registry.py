@@ -1,5 +1,6 @@
 from hashlib import sha256
 from importlib.metadata import version
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 import re
@@ -22,6 +23,26 @@ PROCEDURES = {
     "payment-allocation": ("preparer", "payment draft preparation"),
     "voucher-readback-verification": ("ledger:read", "verify_posted_voucher"),
 }
+
+
+def bundle(root: Path):
+    path = root / "bundle.json"
+    if path.is_symlink() or path.is_junction():
+        raise LedgerError("A linked skill bundle manifest is unsupported")
+    if not path.exists():
+        return {}
+    if not path.is_file() or path.stat().st_size > 4096:
+        raise LedgerError("Invalid skill bundle manifest")
+    try:
+        value = json.loads(path.read_bytes())
+    except (ValueError, RecursionError):
+        raise LedgerError("Invalid skill bundle manifest") from None
+    if (not isinstance(value, dict) or set(value) != {"format", "version", "requires_fintessera"}
+            or value["format"] != "fintessera.skills/v1"
+            or any(not isinstance(value[key], str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value[key])
+                   for key in ("version", "requires_fintessera"))):
+        raise LedgerError("Invalid skill bundle manifest")
+    return value
 
 
 def discover(root: Path):
@@ -59,8 +80,10 @@ def inspect(root: Path, name: str):
 
     checks = [agent for agent, skill in SKILLS.items() if skill == name and agent in AGENTS]
     procedure = PROCEDURES.get(name)
+    metadata = bundle(root)
     return {**record, "sha256": fingerprint, "files": manifest, "execution": "documentation_only",
-            "requires_fintessera": version("fintessera"), "accounting_checks": checks,
+            "bundle_version": metadata.get("version"), "requires_fintessera": metadata.get("requires_fintessera"),
+            "accounting_checks": checks,
             "procedure": {"permission": procedure[0], "tool": procedure[1]} if procedure else None,
             "check_permissions": ["ledger:read"] if checks else [], "skill_dependencies": []}
 
@@ -94,10 +117,13 @@ def install(root: Path, name: str, target: Path, expected=None, expected_version
     if target.is_symlink() or target.is_junction():
         raise LedgerError("Use a normal installation directory")
     files, _ = contents(root, name)
+    metadata = bundle(root)
     manifest = {path: sha256(raw).hexdigest() for path, raw in files.items()}
     fingerprint = sha256("".join(f"{key}:{value}" for key, value in sorted(manifest.items())).encode()).hexdigest()
-    if expected_version is not None and (expected is None or expected_version != version("fintessera")):
+    if expected_version is not None and (expected is None or expected_version != metadata.get("version")):
         raise LedgerError("Use the matching FinTessera version and a reviewed SHA-256 pin", 409)
+    if metadata and metadata["requires_fintessera"] != version("fintessera"):
+        raise LedgerError("The skills bundle requires a different FinTessera version", 409)
     if expected is not None and fingerprint != expected:
         raise LedgerError("The reviewed skill fingerprint does not match", 409)
     target.mkdir(parents=True, exist_ok=True)
@@ -111,7 +137,8 @@ def install(root: Path, name: str, target: Path, expected=None, expected_version
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(raw)
         staged.rename(installed)
-    return {"name": name, "installed": str(installed), "files": list(files), "sha256": fingerprint}
+    return {"name": name, "installed": str(installed), "files": list(files), "sha256": fingerprint,
+            "bundle_version": metadata.get("version")}
 
 
 def remove(target: Path, name: str, expected: str):
