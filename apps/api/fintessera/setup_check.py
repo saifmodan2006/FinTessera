@@ -142,8 +142,9 @@ def mcp_ready():
         env = {key: os.environ[key] for key in ("FINTESSERA_TOKEN", "FINTESSERA_DISABLE_LEGACY_CREDENTIALS")
                if key in os.environ}
         env["FINTESSERA_DATABASE_URL"] = get_url()
+        env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
         params = StdioServerParameters(command=sys.executable, args=["-m", "fintessera", "mcp"], env=env)
-        with open(os.devnull, "w") as stderr, fail_after(10):
+        with open(os.devnull, "w") as stderr, fail_after(15):
             async with stdio_client(params, errlog=stderr) as (reader, writer):
                 async with ClientSession(reader, writer) as client:
                     await client.initialize()
