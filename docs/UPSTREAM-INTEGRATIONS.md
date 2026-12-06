@@ -18,3 +18,9 @@ Initial documentation review on 6 December 2026. No upstream source was incorpor
 | [Intuit](https://developer.intuit.com/) and [Xero](https://developer.xero.com/) | Vendor terms | Candidates for sandbox evaluation |
 
 ERPNext was selected for a read-only fixture contract using the official Frappe API. Live verification still requires an authorized company and credentials. [Frappe REST API](https://docs.frappe.io/framework/user/en/api/rest)
+## Expansion integration decisions
+
+- Use the pinned pypdf dependency for text and metadata. Run it in a bounded child process. Use Tesseract and Poppler for local OCR and rendering. Docker pins Tesseract 5.5.0-1+b1 and Poppler 25.03.0-5+deb13u4. No upstream OCR source is copied. [pypdf extraction documentation](https://github.com/py-pdf/pypdf/blob/main/docs/user/extract-text.md) · [Tesseract](https://tesseract-ocr.github.io/tessdoc/Command-Line-Usage.html)
+- Add an offline TallyPrime ledger export reader. TallyPrime packaging and live authentication remain with the operator. Keep ERPNext on its existing Frappe REST adapter. [TallyPrime export guide](https://help.tallysolutions.com/export-data-in-tally/) · [Frappe REST API](https://docs.frappe.io/framework/user/en/api/rest)
+- Use the documented signed amounts and account-bound record IDs for OFX 2.x banking XML. [FDX OFX specification](https://financialdataexchange.org/wp-content/uploads/2025/12/OFX-Banking-Specification-v2.3.pdf)
+- Persist short ordered workflows in the existing database. Temporal remains a candidate for scheduled or distributed orchestration. [Temporal source](https://github.com/temporalio/temporal)

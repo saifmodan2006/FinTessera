@@ -1,0 +1,177 @@
+"""Versioned, manually advanced workflows with durable checkpoints."""
+
+from time import time
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from pydantic import Field
+from sqlalchemy import BigInteger, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, func, select
+from sqlalchemy.orm import Mapped, mapped_column
+
+from . import agents, ledger
+from .models import Base
+from .schemas import Input, Proposal
+
+
+class WorkflowVersion(Base):
+    __tablename__ = "workflow_versions"
+    tenant: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), primary_key=True)
+    slug: Mapped[str] = mapped_column(String(60), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    definition: Mapped[dict] = mapped_column(JSON)
+
+
+class WorkflowRun(Base):
+    __tablename__ = "workflow_runs"
+    tenant: Mapped[str] = mapped_column(String(40), primary_key=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    slug: Mapped[str] = mapped_column(String(60))
+    version: Mapped[int] = mapped_column(Integer)
+    owner: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(20))
+    checkpoint: Mapped[int] = mapped_column(Integer)
+    results: Mapped[list] = mapped_column(JSON)
+    updated: Mapped[int] = mapped_column(BigInteger)
+    __table_args__ = (ForeignKeyConstraint(
+        ["tenant", "slug", "version"], ["workflow_versions.tenant", "workflow_versions.slug", "workflow_versions.version"]),)
+
+
+class Report(Input):
+    kind: Literal["trial_balance", "bank_review", "invoice_review", "human_review"]
+
+
+class Simulation(Input):
+    kind: Literal["simulate"]
+    proposal: Proposal
+
+
+Node = Annotated[Report | Simulation, Field(discriminator="kind")]
+
+
+class Workflow(Input):
+    title: Annotated[str, Field(min_length=1, max_length=100)]
+    nodes: Annotated[list[Node], Field(min_length=1, max_length=12)]
+
+
+class SaveWorkflow(Input):
+    expected_version: Annotated[int, Field(strict=True, ge=0)]
+    definition: Workflow
+
+
+class Step(Input):
+    checkpoint: Annotated[int, Field(strict=True, ge=0, le=12)]
+
+
+TEMPLATES = [
+    {"id": "close-review", "title": "Month-end review packet",
+     "nodes": [{"kind": "trial_balance"}, {"kind": "bank_review"}, {"kind": "invoice_review"}, {"kind": "human_review"}]},
+    {"id": "cash-review", "title": "Cash and bank review",
+     "nodes": [{"kind": "bank_review"}, {"kind": "trial_balance"}]},
+    {"id": "receivable-review", "title": "Outstanding invoices review",
+     "nodes": [{"kind": "invoice_review"}, {"kind": "human_review"}]},
+]
+
+
+def save(db, actor, slug, data):
+    ledger.require(actor, "preparer")
+    revision = ledger.lock_workspace(db, actor.tenant)
+    current = db.scalar(select(func.max(WorkflowVersion.version)).where(
+        WorkflowVersion.tenant == actor.tenant, WorkflowVersion.slug == slug)) or 0
+    if current != data.expected_version:
+        raise ledger.LedgerError("The workflow changed. Reload its latest version before saving.", 409)
+    version = current + 1
+    content = data.definition.model_dump(mode="json")
+    db.add(WorkflowVersion(tenant=actor.tenant, slug=slug, version=version, definition=content))
+    ledger.audit(db, actor, revision, "workflow_saved", slug, version=version)
+    return {"slug": slug, "version": version, **content}
+
+
+def versions(db, tenant):
+    rows = db.scalars(select(WorkflowVersion).where(WorkflowVersion.tenant == tenant)
+                      .order_by(WorkflowVersion.slug, WorkflowVersion.version.desc()).limit(100))
+    return [{"slug": version.slug, "version": version.version, **version.definition} for version in rows]
+
+
+def info(run):
+    return {"id": run.id, "slug": run.slug, "version": run.version, "owner": run.owner,
+            "status": run.status, "checkpoint": run.checkpoint, "results": run.results, "updated": run.updated}
+
+
+def runs(db, tenant):
+    return [info(run) for run in db.scalars(select(WorkflowRun).where(WorkflowRun.tenant == tenant)
+                                            .order_by(WorkflowRun.updated.desc(), WorkflowRun.id).limit(80))]
+
+
+def get_run(db, tenant, run_id):
+    run = db.get(WorkflowRun, (tenant, run_id))
+    if run is None:
+        raise ledger.LedgerError("Workflow execution not found", 404)
+    return run
+
+
+def start(db, actor, slug, version):
+    ledger.require(actor, "preparer")
+    revision = ledger.lock_workspace(db, actor.tenant)
+    version_row = db.get(WorkflowVersion, (actor.tenant, slug, version))
+    if version_row is None:
+        raise ledger.LedgerError("Workflow version not found", 404)
+    initial = "awaiting_review" if version_row.definition["nodes"][0]["kind"] == "human_review" else "ready"
+    run = WorkflowRun(tenant=actor.tenant, id=str(uuid4()), slug=slug, version=version, owner=actor.name,
+                      status=initial, checkpoint=0, results=[], updated=int(time()))
+    db.add(run)
+    ledger.audit(db, actor, revision, "workflow_started", run.id, slug=slug, version=version)
+    return info(run)
+
+
+def advance(db, actor, run_id, checkpoint):
+    revision = ledger.lock_workspace(db, actor.tenant)
+    run = get_run(db, actor.tenant, run_id)
+    if run.checkpoint != checkpoint or run.status not in ("ready", "awaiting_review"):
+        raise ledger.LedgerError("This workflow checkpoint is no longer current", 409)
+    definition = db.get(WorkflowVersion, (actor.tenant, run.slug, run.version)).definition
+    nodes = Workflow.model_validate(definition).nodes
+    node = nodes[checkpoint]
+    if node.kind == "human_review":
+        ledger.require(actor, "approver")
+        if actor.name == run.owner:
+            raise ledger.LedgerError("A separate reviewer must confirm this checkpoint", 403)
+        result = {"reviewed_by": actor.name}
+    else:
+        ledger.require(actor, "preparer")
+        if actor.name != run.owner:
+            raise ledger.LedgerError("Only the workflow starter can advance this checkpoint", 403)
+        result = evaluate(db, actor.tenant, node)
+    run.results = [*run.results, {"checkpoint": checkpoint, "kind": node.kind, "actor": actor.name, "result": result}]
+    run.checkpoint += 1
+    if run.checkpoint == len(nodes):
+        run.status = "completed"
+    else:
+        run.status = "awaiting_review" if nodes[run.checkpoint].kind == "human_review" else "ready"
+    run.updated = int(time())
+    ledger.audit(db, actor, revision, "workflow_checkpoint", run.id, checkpoint=checkpoint, kind=node.kind)
+    return info(run)
+
+
+def evaluate(db, tenant, node):
+    from .subledger import invoice_balances
+
+    if isinstance(node, Simulation):
+        return ledger.simulate(db, tenant, node.proposal)
+    if node.kind == "trial_balance":
+        return agents.review_trial_balance(db, tenant)
+    if node.kind == "bank_review":
+        return agents.review_cash(db, tenant)
+    invoices = invoice_balances(db, tenant)
+    return {"scope_limit": 200, "outstanding": [row for row in invoices if row["remaining"]]}
+
+
+def cancel(db, actor, run_id):
+    ledger.require(actor, "preparer")
+    revision = ledger.lock_workspace(db, actor.tenant)
+    run = get_run(db, actor.tenant, run_id)
+    if actor.name != run.owner or run.status not in ("ready", "awaiting_review"):
+        raise ledger.LedgerError("This workflow cannot be cancelled by this identity", 409)
+    run.status = "cancelled"
+    run.updated = int(time())
+    ledger.audit(db, actor, revision, "workflow_cancelled", run.id)
+    return info(run)

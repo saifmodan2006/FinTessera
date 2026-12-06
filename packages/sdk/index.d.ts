@@ -6,7 +6,8 @@ export type TrialBalance = { currency: "INR"; through: string | null; asset: num
   equity: number; revenue: number; expense: number; profit: number; debits: number; credits: number;
   accounts: { code: string; account: string; type: string; debit: number; credit: number; balance: number }[] };
 export type Simulation = { currency: "INR"; digest: string; changes: Record<string, number>;
-  profit_change: number; debits: number; credits: number };
+  profit_change: number; debits: number; credits: number; through: string;
+  accounts: {code: string; before: number; change: number; after: number}[] };
 export type Verification = { status: "verified" | "failed"; expected_digest: string; observed_digest: string;
   journal: Proposal & { id: string; run_id: string; source: string; reversal_of: string | null };
   source_evidence: Record<string, unknown>; prepared_by: string; approved_by: string | null };
@@ -15,6 +16,12 @@ export class FinTessera {
   constructor(options: { origin?: string; token: string });
   workspace(): Promise<Workspace>;
   trialBalance(through?: string): Promise<TrialBalance>;
+  invoices(): Promise<{id: string; journal_id: string; number: string; party: string; booked: string;
+    currency: "INR"; direction: "purchase" | "sale"; total: number; paid: number; remaining: number}[]>;
+  exceptions(): Promise<{kind: string; reference: string; title: string; state: string; action: string}[]>;
+  workflowRuns(): Promise<{id: string; slug: string; version: number; status: string; checkpoint: number; results: unknown[]}[]>;
+  evidence(journalId: string): Promise<{journal: string; currency: string; nodes: {id: string; kind: string; label: string; detail: Record<string, unknown>}[];
+    edges: {from: string; to: string; relation: string}[]}>;
   simulate(proposal: Proposal): Promise<Simulation>;
   verify(journalId: string): Promise<Verification>;
 }

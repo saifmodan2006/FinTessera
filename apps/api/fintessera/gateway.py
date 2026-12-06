@@ -2,11 +2,17 @@ from contextlib import contextmanager
 from datetime import date
 import os
 from uuid import UUID
+from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from .db import database
+from .connectors import capabilities
+from .evidence_graph import trace
+from .exceptions import inbox
+from .subledger import invoice_balances
+from .workflows import runs as workflow_runs
 from .ledger import authenticate, chart, readback, report, simulate, verification
 from .models import Workspace
 from .mcp_schemas import ChartAccount, Company, PostedEntry, Simulation, TrialBalance, Verification
@@ -66,6 +72,36 @@ def server():
         """Compare a persisted journal with its approved proposal and source evidence."""
         with read() as db:
             return verification(db, tenant, str(journal_id))
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def list_posted_invoices(through: date | None = None) -> list[dict[str, Any]]:
+        """List posted invoice balances and applied payments visible to this workspace."""
+        with read() as db:
+            return invoice_balances(db, tenant, through)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def list_exceptions() -> list[dict[str, str]]:
+        """Read open document, bank and approval items."""
+        with read() as db:
+            return inbox(db, tenant)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_evidence_graph(journal_id: UUID) -> dict[str, Any]:
+        """Trace a journal to approvals, invoice allocations and reconciliation records."""
+        with read() as db:
+            return trace(db, tenant, str(journal_id))
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def list_workflow_runs() -> list[dict[str, Any]]:
+        """Read versioned workflow checkpoints and outputs."""
+        with read() as db:
+            return workflow_runs(db, tenant)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def list_connector_capabilities() -> list[dict[str, Any]]:
+        """Read supported connector operations and their verification level."""
+        with read():
+            return capabilities()
 
     return mcp
 

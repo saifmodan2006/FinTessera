@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 preview · 2026-12-06
+
+- Added bounded local parsing and OCR with source-backed document reviews.
+- Added posted invoice balances, partial payments and allocation-aware reversals.
+- Added XML OFX import and approved two-journal bank matching.
+- Added versioned workflow definitions, persisted checkpoints and separate human review.
+- Added account simulation before and after views, journal evidence graphs and an operations inbox.
+- Added an offline TallyPrime XML export reader, more reader-only MCP tools, agents and skills, a JavaScript SDK expansion and a GitHub verification action.
+
 ## 0.1.0 preview · 2026-12-06
 
 - Added a local INR ledger, period checks, reports and journal reversals.

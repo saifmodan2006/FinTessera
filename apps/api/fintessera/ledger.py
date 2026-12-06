@@ -66,13 +66,21 @@ def validate(db, tenant, proposal):
 
 def simulate(db, tenant, proposal):
     validate(db, tenant, proposal)
-    accounts = {account.code: account.kind for account in chart(db, tenant)}
+    prior = report(db, tenant, proposal.booked)
+    balances = {row["code"]: row for row in prior["accounts"]}
+    affected = {}
     changes = {"asset": 0, "liability": 0, "equity": 0, "revenue": 0, "expense": 0}
     for line in proposal.lines:
-        kind = accounts[line.account]
+        kind = balances[line.account]["type"]
         sign = 1 if kind in ("asset", "expense") else -1
-        changes[kind] += sign * (line.debit - line.credit)
+        delta = sign * (line.debit - line.credit)
+        changes[kind] += delta
+        affected[line.account] = affected.get(line.account, 0) + delta
     return {"currency": proposal.currency, "changes": changes,
+            "through": proposal.booked.isoformat(),
+            "accounts": [{"code": code, "before": balances[code]["balance"],
+                          "change": delta, "after": balances[code]["balance"] + delta}
+                         for code, delta in sorted(affected.items())],
             "profit_change": changes["revenue"] - changes["expense"],
             "debits": sum(line.debit for line in proposal.lines),
             "credits": sum(line.credit for line in proposal.lines),
@@ -169,6 +177,8 @@ def execute(db, actor, run_id, token):
         raise LedgerError("Proposal changed after approval", 409)
     proposal = Proposal.model_validate(run.proposal)
     validate(db, actor.tenant, proposal)
+    from .subledger import validate_posting
+    validate_posting(db, run, proposal)
     journal = Journal(tenant=actor.tenant, id=str(uuid4()), run_id=run.id, source=run.source,
                       booked=proposal.booked, memo=proposal.memo,
                       currency=proposal.currency, reversal_of=run.reversal_of)

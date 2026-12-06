@@ -1,0 +1,21 @@
+name: Verify a FinTessera journal
+description: Check readback evidence for a posted journal using a scoped reader credential.
+inputs:
+  origin:
+    description: HTTPS or loopback API origin
+    required: true
+  journal-id:
+    description: The posted journal UUID
+    required: true
+  workspace-token:
+    description: A tenant-scoped reader credential
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: node "$GITHUB_ACTION_PATH/verify.mjs"
+      env:
+        FINTESSERA_ORIGIN: ${{ inputs.origin }}
+        FINTESSERA_JOURNAL_ID: ${{ inputs.journal-id }}
+        FINTESSERA_TOKEN: ${{ inputs.workspace-token }}

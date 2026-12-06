@@ -102,6 +102,29 @@ def scenarios(client):
         "/bank/bank-017/match", READ, {"journal_id": bank["bank-017"]["suggestions"][0]["journal_id"]}, status=403)
 
 
+    yield "subledger", "posted-invoice-opening-balance", lambda: (
+        client.get("/invoices", headers=READ).json()[0]["remaining"] == 125045)
+    yield "subledger", "over-allocation", lambda: check("/payments", PREP, {
+        "invoice_id": run["id"], "reference": "OVER-43", "booked": "2026-07-14", "amount": 125046}, status=409)
+    yield "subledger", "payment-precedes-invoice", lambda: check("/payments", PREP, {
+        "invoice_id": run["id"], "reference": "EARLY-43", "booked": "2026-07-01", "amount": 100}, status=409)
+    evidence = journal_path.replace("/verification", "/evidence-graph")
+    yield "evidence", "approval-linked", lambda: "approval" in {
+        item["kind"] for item in client.get(evidence, headers=READ).json()["nodes"]}
+    yield "evidence", "tenant-bound-evidence-graph", lambda: check(evidence, OTHER, status=404)
+    yield "workflow", "unsupported-external-write-node", lambda: client.put(
+        "/workflows/no-remote-calls", headers=PREP, json={"expected_version": 0, "definition": {
+            "title": "Rejected node", "nodes": [{"kind": "pay_external_bank"}]}}).status_code == 422
+    yield "workflow", "reader-cannot-save", lambda: client.put(
+        "/workflows/reader-test", headers=READ, json={"expected_version": 0, "definition": {
+            "title": "Read trial balance", "nodes": [{"kind": "trial_balance"}]}}).status_code == 403
+    yield "documents", "unexpected-media-rejected", lambda: client.post(
+        "/documents/reviews", headers={**PREP, "Content-Type": "text/html"}, content=b"<p>invoice</p>").status_code == 415
+    yield "intake", "oversized-image-rejected", lambda: client.post(
+        "/documents/reviews", headers={**PREP, "Content-Type": "image/png"}, content=b"0" * 2097153).status_code == 413
+    yield "operations", "foreign-exception-queue", lambda: client.get("/exceptions", headers=OTHER).json() == []
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "benchmark.json")

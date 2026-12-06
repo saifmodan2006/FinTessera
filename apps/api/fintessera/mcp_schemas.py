@@ -56,9 +56,18 @@ class TrialBalance(TypedDict):
     expense: int
 
 
+class BalanceImpact(TypedDict):
+    code: str
+    before: int
+    change: int
+    after: int
+
+
 class Simulation(TypedDict):
     currency: str
     changes: dict[str, int]
+    through: str
+    accounts: list[BalanceImpact]
     profit_change: int
     debits: int
     credits: int

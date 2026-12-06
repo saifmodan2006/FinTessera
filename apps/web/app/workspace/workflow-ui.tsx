@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, FileText, ShieldCheck, Upload } from "lucide-r
 import { JournalLines, Resource, RunTable, Table } from "./workspace";
 import type { Api, Bank, Preview, Run, WorkspaceIdentity } from "./types";
 import { json, money } from "./types";
+import { DocumentQueue, ReviewExtract, type IntakeReview } from "./document-review";
 
 const SAMPLE = {
   direction: "purchase", number: "INV-2026-281", party: "Marigold Packaging",
@@ -16,6 +17,7 @@ type Inputs = { api: Api; identity: WorkspaceIdentity; version: number; refresh:
 
 export function Documents({ api, identity, version, refresh, review }: Inputs & { review: (run: Run) => void }) {
   const [file, setFile] = useState<File>();
+  const [extract, setExtract] = useState<IntakeReview>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -24,6 +26,17 @@ export function Documents({ api, identity, version, refresh, review }: Inputs & 
     setBusy(true);
     try {
       if (!sample && !file) throw new Error("Choose an invoice file.");
+      const extension = file?.name.toLowerCase().split(".").pop();
+      const media = extension === "pdf" ? "application/pdf" : extension === "png" ? "image/png"
+        : extension === "jpg" || extension === "jpeg" ? "image/jpeg" : undefined;
+      if (!sample && media) {
+        const uploaded = await api<IntakeReview>("/documents/reviews", {
+          method: "POST", headers: { "Content-Type": media }, body: file,
+        });
+        refresh();
+        setExtract(uploaded);
+        return;
+      }
       const options = sample ? json(SAMPLE) : { method: "POST", body: file,
         headers: { "Content-Type": file?.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/json" } };
       const draft = await api<Run>("/documents/invoice", options);
@@ -36,16 +49,19 @@ export function Documents({ api, identity, version, refresh, review }: Inputs & 
   return <>
     {identity.role === "preparer" && <section className="panel upload-panel">
       <span className="flow-icon"><FileText size={22} aria-hidden /></span>
-      <div><h2>Prepare an invoice</h2><p>Choose a FinTessera JSON invoice or a PDF with FinTessera invoice metadata. Maximum 128 KiB.</p>
+      <div><h2>Prepare an invoice</h2><p>Use structured JSON for a draft, or upload an invoice PDF, PNG, or JPEG for field review. Document limit 2 MiB.</p>
         <form onSubmit={event => { event.preventDefault(); void upload(false); }}>
           <label htmlFor="invoice-file">Invoice file</label>
-          <input id="invoice-file" type="file" accept=".json,.pdf,application/pdf,application/json"
+          <input id="invoice-file" type="file" accept=".json,.pdf,.png,.jpg,.jpeg,application/pdf,application/json,image/png,image/jpeg"
             onChange={event => setFile(event.target.files?.[0])} />
-          <div className="actions"><button className="button primary" disabled={!file || busy}><Upload size={16} aria-hidden /> Prepare draft</button>
+          <div className="actions"><button className="button primary" disabled={!file || busy}><Upload size={16} aria-hidden /> {file && !file.name.toLowerCase().endsWith(".json") ? "Extract invoice" : "Prepare draft"}</button>
             {identity.synthetic && <button className="button" type="button" disabled={busy} onClick={() => upload(true)}>Use sample invoice</button>}</div>
         </form>
       </div></section>}
     {error && <p className="notice error" role="alert">{error}</p>}
+    {extract ? <ReviewExtract key={extract.id} data={extract} api={api} canPrepare={identity.role === "preparer"}
+      close={() => setExtract(undefined)} done={run => { refresh(); review(run); }} /> :
+      <DocumentQueue api={api} version={version} open={setExtract} />}
     <section className="panel"><div className="panel-heading"><h2>Invoice drafts and postings</h2></div>
       <Resource<Run[]> api={api} path="/runs" version={version}>{items =>
         <RunTable items={items.filter(item => item.evidence.kind === "invoice")} review={review} />}</Resource>
@@ -110,6 +126,8 @@ export function RunReview({ run, api, identity, close, refresh }: {
     {feedback && <p className="notice" role="status"><CheckCircle2 size={18} aria-hidden /> {feedback}</p>}
     {preview && <section className="panel"><div className="panel-heading"><h2>Simulation</h2>
       <span className="pill">Debits and credits balance</span></div>
+      <Table headings={["Account", "Before", "Change", "After"]} rows={preview.accounts.map(
+        row => [row.code, money(row.before), money(row.change), money(row.after)])} empty="No affected accounts." />
       <Table headings={["Financial impact", "Change"]} rows={[
         ...Object.entries(preview.changes).map(([name, change]) => [name, money(change)]),
         ["Profit", money(preview.profit_change)]
@@ -140,7 +158,7 @@ export function Reconciliation({ api, identity, version, refresh }: Inputs) {
     if (!(file instanceof File) || !file.size) return;
     void action(async () => {
       const result = await api<{inserted: number; duplicates: number}>("/bank/import", {
-        method: "POST", headers: { "Content-Type": "text/csv" }, body: file
+        method: "POST", headers: { "Content-Type": file.name.toLowerCase().endsWith(".ofx") ? "application/x-ofx" : "text/csv" }, body: file
       });
       form.reset();
       return `${result.inserted} imported · ${result.duplicates} duplicates`;
@@ -149,7 +167,7 @@ export function Reconciliation({ api, identity, version, refresh }: Inputs) {
 
   return <>
     {identity.role === "preparer" && <form className="toolstrip" onSubmit={upload}>
-      <label>Bank statement CSV<input name="statement" type="file" accept=".csv,text/csv" required /></label>
+      <label>Bank statement CSV or OFX<input name="statement" type="file" accept=".csv,.ofx,text/csv,application/x-ofx" required /></label>
       <button className="button" disabled={busy}>Import statement</button>
     </form>}
     {error && <p className="notice error" role="alert">{error}</p>}
@@ -183,12 +201,21 @@ export function Reconciliation({ api, identity, version, refresh }: Inputs) {
                 return "Bank transaction matched.";
               })}>Confirm match</button>}
             </div>)}
-            {!selected?.suggestions.length && <p className="empty">{selected?.status === "Matched" ?
+            {selected?.groups.map(candidate => <div className="candidate" key={candidate.journal_ids.join(",")}>
+              <strong>{money(candidate.amount)}</strong><p>{candidate.reason}</p>
+              {candidate.journal_ids.map(id => <p key={id}><code>{id}</code></p>)}
+              {identity.role === "approver" && <button className="button primary" disabled={busy} onClick={() => action(async () => {
+                await api("/bank/" + encodeURIComponent(selected.reference) + "/group-match",
+                  json({ journal_ids: candidate.journal_ids }));
+                return "Bank transaction matched to two journals.";
+              })}>Confirm grouped match</button>}
+            </div>)}
+            {!selected?.suggestions.length && !selected?.groups.length && <p className="empty">{selected?.status === "Matched" ?
               "This transaction already has a linked journal." : "No exact cash journal match."}</p>}
           </section>
           <section className="panel"><div className="panel-heading"><h2>Details</h2></div>
             {selected && <dl className="details"><dt>Reference</dt><dd>{selected.reference}</dd><dt>Amount</dt><dd>{money(selected.amount)}</dd>
-              <dt>State</dt><dd>{selected.status}</dd>{selected.journal_id && <><dt>Posted journal</dt><dd><code>{selected.journal_id}</code></dd></>}</dl>}
+              <dt>State</dt><dd>{selected.status}</dd>{selected.group_journal_ids.map(id => <dd key={id}><code>{id}</code></dd>)}{selected.journal_id && <><dt>Posted journal</dt><dd><code>{selected.journal_id}</code></dd></>}</dl>}
           </section>
         </div>
       </>;

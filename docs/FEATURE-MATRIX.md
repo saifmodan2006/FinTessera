@@ -11,3 +11,14 @@
 | Integrations | Built-in ledger, CSV and ERPNext sales invoice read adapter | Live ERPNext verification and other named providers |
 | MCP | Official SDK stdio with six read-only tools | Streamable HTTP, third-party MCP discovery and external write tools |
 | Deployment | Local and Docker packaging, CI workflow definition | Published packages, registry entries and production hardening |
+## FinTessera 0.2 additions
+
+| Surface | Verified implementation | Remaining |
+| --- | --- | --- |
+| Intake | Standard text PDFs, multipage evidence, local English OCR on raster files, explicit corrections | Broader document layouts, native Excel, low-quality scan evaluation, full source viewer |
+| Subledger | INR invoice balances, partial allocations and controlled reversals | Due dates and aging, advances, currencies, inventory, assets, budget and cost centers |
+| Bank | Single-feed XML OFX, exact one- or two-journal cash matching | Full bank statement PDFs, SGML and more complex allocation patterns |
+| Workflow | Versioned ordered nodes, manual advancement, durable review checkpoints, cancellation and history | Scheduling, branching, automation triggers and external write recovery |
+| Evidence | Account-level before/after simulation, journal evidence graph, operations inbox | Report-to-source graph across external systems and migration tooling |
+| Automation | Six deterministic agents, eight portable skills, 11 read-only MCP tools | Model providers, marketplace, broader compliance, client-specific MCP testing |
+| Integrations | Fixture-tested TallyPrime XML ledger export and ERPNext invoice reads | Authorized live instances and other connector families |

@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from typing import Callable
+from time import perf_counter_ns
 
 from sqlalchemy.orm import Session
 
@@ -18,7 +19,7 @@ class Agent:
 def review_cash(db, tenant):
     rows = bank_rows(db, tenant)
     exceptions = [{"reference": row["reference"], "state": row["status"],
-                   "suggestions": row["suggestions"]}
+                   "suggestions": row["suggestions"], "groups": row["groups"]}
                   for row in rows if row["status"] != "Matched"]
     return {"reviewed_rows": len(rows), "exceptions": exceptions,
             "escalate": bool(exceptions)}
@@ -39,8 +40,36 @@ def summarize_financials(db, tenant):
         "equity_including_income": equity, "equation_balances": consistent, "escalate": not consistent}
 
 
+def outgoing(db, tenant):
+    return outstanding(db, tenant, "purchase")
+
+
+def incoming(db, tenant):
+    return outstanding(db, tenant, "sale")
+
+
+def outstanding(db, tenant, side):
+    from .subledger import invoice_balances
+
+    invoices = [row for row in invoice_balances(db, tenant) if row["direction"] == side and row["remaining"] > 0]
+    return {"rows_in_scope": invoices, "scanned_limit": 200,
+            "outstanding_minor_in_scope": sum(row["remaining"] for row in invoices), "escalate": bool(invoices)}
+
+
+def close_readiness(db, tenant):
+    from .exceptions import inbox
+
+    items = inbox(db, tenant)
+    trial = review_trial_balance(db, tenant)
+    return {"trial_balanced": trial["balanced"], "review_queue_rows": len(items), "queue_scope": "bounded",
+            "escalate": not trial["balanced"] or bool(items)}
+
+
 AGENTS = {
     "bank-reconciliation": Agent("Review unmatched bank rows and exact suggestions", "bank_rows", review_cash),
+    "accounts-payable": Agent("Inspect outstanding posted supplier invoices", "invoice_balances", outgoing),
+    "accounts-receivable": Agent("Inspect outstanding posted customer invoices", "invoice_balances", incoming),
+    "month-end-review": Agent("Collect the trial balance and outstanding review items", "close_checklist", close_readiness),
     "audit": Agent("Check the debit-credit invariant in persisted books", "trial_balance", review_trial_balance),
     "financial-reporting": Agent("Summarize posted financial results and check the accounting equation",
                                  "financial_report", summarize_financials),
@@ -56,5 +85,7 @@ def run(db: Session, actor: Identity, name: str):
     agent = AGENTS.get(name)
     if agent is None:
         raise LedgerError("Agent not found", 404)
+    start = perf_counter_ns()
+    result = agent.evaluate(db, actor.tenant)
     return {"agent": name, "tool": agent.tool, "provider": "deterministic", "model_calls": 0,
-            "result": agent.evaluate(db, actor.tenant)}
+            "elapsed_ms": round((perf_counter_ns() - start) / 1e6, 2), "result": result}

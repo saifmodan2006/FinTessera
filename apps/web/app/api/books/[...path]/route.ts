@@ -11,8 +11,10 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     if (value) headers.set(name, value);
   }
 
+  const intake = path.join("/") === "documents/reviews";
+  const limit = intake ? 2 * 1024 * 1024 : 131072;
   let body: ArrayBuffer | undefined;
-  if (request.method === "POST") {
+  if (request.method === "POST" || request.method === "PUT") {
     const reader = request.body?.getReader();
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -21,9 +23,9 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
         const { value, done } = await reader.read();
         if (done) break;
         size += value.byteLength;
-        if (size > 131072) {
+        if (size > limit) {
           await reader.cancel();
-          return Response.json({ detail: "Upload exceeds 128 KiB" }, { status: 413 });
+          return Response.json({ detail: "Upload exceeds the allowed file size" }, { status: 413 });
         }
         chunks.push(value);
       }
@@ -41,7 +43,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   // Redirects are disabled so workspace credentials stay with the configured API.
   try {
     const response = await fetch(target, { method: request.method, headers, body, redirect: "manual",
-      cache: "no-store", signal: AbortSignal.timeout(10000) });
+      cache: "no-store", signal: AbortSignal.timeout(intake ? 22000 : 10000) });
     if (response.status >= 300 && response.status < 400) {
       return Response.json({ detail: "Unexpected API redirect" }, { status: 502 });
     }
@@ -55,3 +57,4 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
 
 export const GET = proxy;
 export const POST = proxy;
+export const PUT = proxy;

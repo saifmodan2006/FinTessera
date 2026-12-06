@@ -5,20 +5,37 @@ from tests.test_accounting import client, READ, url
 
 
 def test_read_only_agents(client):
-    assert len(client.get("/agents", headers=READ).json()) == 3
+    assert len(client.get("/agents", headers=READ).json()) == 6
     before = client.get("/evidence", headers=READ).json()
-    for name in ("audit", "financial-reporting", "bank-reconciliation"):
+    for name in ("audit", "financial-reporting", "bank-reconciliation", "accounts-payable", "accounts-receivable", "month-end-review"):
         response = client.post(f"/agents/{name}", headers=READ, content=b"")
         assert response.status_code == 200, response.text
         assert response.json()["model_calls"] == 0
-        assert response.json()["result"]["escalate"] == (name == "bank-reconciliation")
+        assert response.json()["result"]["escalate"] == (name in ("bank-reconciliation", "month-end-review"))
     assert client.get("/evidence", headers=READ).json() == before
 
 
 def test_portable_skill_manifest():
     root = Path(__file__).parents[1] / "skills"
     names = {record["name"] for record in discover(root)}
-    assert names == {"bank-reconciliation", "journal-entry", "trial-balance", "voucher-readback-verification"}
+    assert names == {"bank-reconciliation", "journal-entry", "trial-balance", "voucher-readback-verification",
+                     "invoice-document-review", "payment-allocation", "grouped-bank-review", "month-end-review"}
     for name in names:
         assert (root / name / "examples" / "example.md").is_file()
         assert (root / name / "tests" / "cases.md").is_file()
+
+def test_skill_installer_copies_only_reviewed_documents(tmp_path):
+    import pytest
+
+    from fintessera.ledger import LedgerError
+    from fintessera.skill_registry import install
+
+    root = Path(__file__).parents[1] / "skills"
+    record = install(root, "payment-allocation", tmp_path)
+    files = Path(record["installed"])
+    assert (files / "SKILL.md").read_bytes() == (root / "payment-allocation" / "SKILL.md").read_bytes()
+    assert len([file for file in files.rglob("*") if file.is_file()]) == 3
+    with pytest.raises(LedgerError):
+        install(root, "payment-allocation", tmp_path)
+    with pytest.raises(LedgerError):
+        install(root, "../unexpected", tmp_path)

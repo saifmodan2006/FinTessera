@@ -60,3 +60,5 @@ erDiagram
 2. Each mutation locks the workspace revision and commits related records together. Posting includes readback within the transaction and exposes a separate post-commit verification endpoint.
 3. Tenant identity comes from the bearer credential. Composite foreign keys within the ledger preserve tenant scope.
 4. MCP exposes typed read tools. The remote ERPNext reader is operator configured and runs from the CLI with a separate credential.
+
+The 0.2 migrations separate original document evidence, invoice payment allocations, bank feed identity, grouped matches, and workflow version/checkpoint persistence. Financial journals remain the source of booked balances. Workflow checkpoints record read-side operations and review without extending financial write privileges. The intake worker isolates local PDF/OCR processing from the API process.

@@ -1,16 +1,15 @@
 import csv
-from datetime import date, timedelta
+from datetime import date
 from hashlib import sha256
-from io import BytesIO, StringIO
+from io import StringIO
 import json
 
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
 from pydantic import ValidationError
-from sqlalchemy import and_, func, select
+from sqlalchemy import select
 
 from .ledger import LedgerError, audit, digest, lock_workspace, prepare, require
-from .models import BankRow, Journal, Line
+from .models import BankRow
+from .bank_feed import linked_journals, proposals, unused_cash
 from .schemas import Invoice, Reference, to_minor
 from pydantic import TypeAdapter
 
@@ -33,29 +32,31 @@ def invoice_draft(db, actor, raw, media):
         raise LedgerError("Document exceeds 128 KiB", 413)
     try:
         if media == "application/pdf" and raw.startswith(b"%PDF-"):
-            reader = PdfReader(BytesIO(raw), strict=True)
-            if reader.is_encrypted or len(reader.pages) != 1:
-                raise LedgerError("Use a one-page unencrypted text PDF")
-            # Only the invoice fields in an explicit metadata envelope are supported.
-            text = (reader.metadata or {}).get("/FinTesseraInvoice", "")
-            if not isinstance(text, str) or len(text) > 4096:
-                raise LedgerError("Invoice metadata must be a bounded JSON object")
-            data = json.loads(text, object_pairs_hook=unique_fields)
+            from .intake import run_worker
+
+            metadata = run_worker(raw, "fintessera-invoice-metadata")["metadata"]
+            data = json.loads(metadata, object_pairs_hook=unique_fields)
         elif media == "application/json":
             data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_fields)
         else:
             raise LedgerError("Use JSON or a supported invoice PDF", 415)
         invoice = Invoice.model_validate(data)
-        proposal = invoice.as_proposal()
+        invoice.as_proposal()
     except LedgerError:
         raise
-    except (ValidationError, ValueError, PdfReadError, RecursionError, KeyError, TypeError):
+    except (ValidationError, ValueError, RecursionError, KeyError, TypeError):
         raise LedgerError("Document does not match the supported invoice format") from None
-    # Hash the normalized identity before storing it. Delimiters in fields cannot collide.
+    return prepare_invoice(db, actor, invoice, sha256(raw).hexdigest())
+
+
+def prepare_invoice(db, actor, invoice, source_hash, review=None):
+    # Preserve the established business fingerprint for legacy and reviewed imports.
     source = f"invoice:{digest([invoice.direction, invoice.party.casefold(), invoice.number.casefold()])}"
-    return prepare(db, actor, source, proposal,
-                   {"kind": "invoice", "sha256": sha256(raw).hexdigest(),
-                    "fields": invoice.model_dump(mode="json"), "tax_review": "not evaluated"})
+    evidence = {"kind": "invoice", "sha256": source_hash,
+                "fields": invoice.model_dump(mode="json"), "tax_review": "not evaluated"}
+    if review is not None:
+        evidence.update(review)
+    return prepare(db, actor, source, invoice.as_proposal(), evidence)
 
 
 def import_csv(db, actor, raw):
@@ -79,7 +80,10 @@ def import_csv(db, actor, raw):
             raise ValueError
     except (ValueError, KeyError, csv.Error):
         raise LedgerError("Use CSV columns reference, booked, amount and memo with ISO dates") from None
-    revision = lock_workspace(db, actor.tenant)
+    return persist_bank_rows(db, actor, raw, rows, lock_workspace(db, actor.tenant))
+
+
+def persist_bank_rows(db, actor, raw, rows, revision):
     file_hash = sha256(raw).hexdigest()
     inserted, duplicates = 0, 0
     for reference, booked, amount, memo in rows:
@@ -97,19 +101,8 @@ def import_csv(db, actor, raw):
 
 
 def candidates(db, row):
-    cash = func.sum(Line.debit - Line.credit)
-    used = select(BankRow.matched_journal).where(BankRow.tenant == row.tenant,
-                                                 BankRow.matched_journal.is_not(None))
-    low = max(date.min.toordinal(), row.booked.toordinal() - 3)
-    high = min(date.max.toordinal(), row.booked.toordinal() + 3)
-    results = db.execute(
-        select(Journal.id, Journal.booked, cash)
-        .join(Line, and_(Line.tenant == Journal.tenant, Line.journal_id == Journal.id))
-        .where(Journal.tenant == row.tenant, Line.account == "1000", Journal.id.not_in(used),
-               Journal.booked.between(date.fromordinal(low), date.fromordinal(high)))
-        .group_by(Journal.id, Journal.booked).having(cash == row.amount)
-        .order_by(Journal.booked, Journal.id).limit(20))
-    return [{"journal_id": jid, "booked": booked, "amount": int(amount),
+    results = unused_cash(db, row, True)
+    return [{"journal_id": jid, "booked": booked.isoformat(), "amount": int(amount),
              "reason": "Same signed cash amount within three calendar days"} for jid, booked, amount in results]
 
 
@@ -118,11 +111,14 @@ def bank_rows(db, tenant):
                       .order_by(BankRow.booked.desc(), BankRow.reference).limit(100)).all()
     results = []
     for row in rows:
-        suggestions = candidates(db, row) if row.matched_journal is None else []
-        status = "Matched" if row.matched_journal else ("Review" if suggestions else "Unmatched")
-        results.append({"reference": row.reference, "booked": row.booked, "amount": row.amount,
+        links = linked_journals(db, tenant, row.reference)
+        matched = bool(row.matched_journal or links)
+        suggestions = [] if matched else candidates(db, row)
+        groups = [] if matched else proposals(db, row)
+        status = "Matched" if matched else ("Review" if suggestions or groups else "Unmatched")
+        results.append({"reference": row.reference, "booked": row.booked.isoformat(), "amount": row.amount,
                         "memo": row.memo, "status": status, "suggestions": suggestions,
-                        "journal_id": row.matched_journal})
+                        "journal_id": row.matched_journal, "group_journal_ids": links, "groups": groups})
     return results
 
 
@@ -132,7 +128,8 @@ def match(db, actor, reference, journal_id):
     row = db.get(BankRow, (actor.tenant, reference.casefold()))
     if row is None:
         raise LedgerError("Bank record not found", 404)
-    if row.matched_journal or not any(item["journal_id"] == journal_id for item in candidates(db, row)):
+    if (row.matched_journal or linked_journals(db, actor.tenant, row.reference)
+            or not any(item["journal_id"] == journal_id for item in candidates(db, row))):
         raise LedgerError("This journal is unavailable as an exact payment match", 409)
     row.matched_journal = journal_id
     audit(db, actor, revision, "bank_matched", row.reference, journal_id=journal_id)

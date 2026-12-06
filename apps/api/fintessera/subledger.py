@@ -1,0 +1,145 @@
+"""Posted invoice balances and approved INR payment allocations."""
+
+from datetime import date
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import Field
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKeyConstraint, Index, String, and_, func, select
+from sqlalchemy.orm import Mapped, aliased, mapped_column
+
+from . import ledger
+from .models import Base, Journal, Run
+from .schemas import Input, LIMIT, PostingDate, Proposal, Reference, to_minor
+
+
+class Allocation(Base):
+    __tablename__ = "payment_allocations"
+    tenant: Mapped[str] = mapped_column(String(40), primary_key=True)
+    payment_run: Mapped[str] = mapped_column(String(36), primary_key=True)
+    invoice_run: Mapped[str] = mapped_column(String(36))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant", "payment_run"], ["runs.tenant", "runs.id"]),
+        ForeignKeyConstraint(["tenant", "invoice_run"], ["runs.tenant", "runs.id"]),
+        CheckConstraint("amount > 0"),
+        Index("ix_allocation_invoice", "tenant", "invoice_run"),
+    )
+
+
+class Payment(Input):
+    invoice_id: UUID
+    reference: Reference
+    booked: PostingDate
+    amount: Annotated[int, Field(strict=True, gt=0, le=LIMIT)]
+
+
+def active_journals(tenant, through):
+    reversal = aliased(Journal)
+    return (select(Journal).where(Journal.tenant == tenant, Journal.booked <= through,
+            Journal.reversal_of.is_(None),
+            ~select(reversal.id).where(reversal.tenant == tenant, reversal.reversal_of == Journal.id,
+                                       reversal.booked <= through).exists())).subquery()
+
+
+def applied(db, tenant, invoice_run, through):
+    payment = active_journals(tenant, through)
+    amount = db.scalar(select(func.coalesce(func.sum(Allocation.amount), 0))
+        .join(payment, and_(payment.c.tenant == Allocation.tenant, payment.c.run_id == Allocation.payment_run))
+        .where(Allocation.tenant == tenant, Allocation.invoice_run == invoice_run))
+    return int(amount)
+
+
+def invoice_state(db, tenant, run_id, through):
+    posted = active_journals(tenant, through)
+    match = db.execute(select(Run, posted.c.id, posted.c.booked)
+                       .join(posted, and_(Run.tenant == posted.c.tenant, Run.id == posted.c.run_id))
+                       .where(Run.tenant == tenant, Run.id == run_id)).one_or_none()
+    if match is None or match[0].evidence.get("kind") != "invoice":
+        raise ledger.LedgerError("Outstanding invoice not found", 404)
+    run, journal_id, booked = match
+    return invoice_summary(run, journal_id, booked, applied(db, tenant, run_id, through))
+
+
+def invoice_summary(run, journal_id, booked, paid):
+    fields = run.evidence["fields"]
+    total = to_minor(fields["total"])
+    return {"id": run.id, "journal_id": journal_id, "direction": fields["direction"], "number": fields["number"],
+            "party": fields["party"], "booked": booked.isoformat(), "total": total, "paid": paid,
+            "remaining": total - paid, "currency": fields["currency"]}
+
+
+def invoice_balances(db, tenant, through=None):
+    through = through or date.max
+    posted = active_journals(tenant, through)
+    payments = (select(Allocation.invoice_run, func.sum(Allocation.amount).label("paid"))
+                .join(posted, and_(Allocation.tenant == posted.c.tenant, Allocation.payment_run == posted.c.run_id))
+                .where(Allocation.tenant == tenant).group_by(Allocation.invoice_run)).subquery()
+    rows = db.execute(select(Run, posted.c.id, posted.c.booked, func.coalesce(payments.c.paid, 0))
+                      .join(posted, and_(Run.tenant == posted.c.tenant, Run.id == posted.c.run_id))
+                      .outerjoin(payments, payments.c.invoice_run == Run.id)
+                      .where(Run.tenant == tenant, Run.evidence["kind"].as_string() == "invoice")
+                      .order_by(posted.c.booked.desc(), Run.id).limit(200))
+    return [invoice_summary(run, jid, booked, int(paid)) for run, jid, booked, paid in rows]
+
+
+def latest_activity(db, tenant, invoice_run):
+    payment = aliased(Journal)
+    reversal = aliased(Journal)
+    dates = db.execute(select(payment.booked, reversal.booked)
+        .select_from(Allocation)
+        .join(payment, and_(payment.tenant == Allocation.tenant, payment.run_id == Allocation.payment_run))
+        .outerjoin(reversal, and_(reversal.tenant == Allocation.tenant, reversal.reversal_of == payment.id))
+        .where(Allocation.tenant == tenant, Allocation.invoice_run == invoice_run))
+    return max((value for row in dates for value in row if value), default=date.min)
+
+
+def verify_payment(db, tenant, invoice_id, amount, booked):
+    # Use all currently posted allocations, even when preparing a backdated payment.
+    invoice = invoice_state(db, tenant, invoice_id, date.max)
+    if booked < date.fromisoformat(invoice["booked"]):
+        raise ledger.LedgerError("A payment cannot precede its invoice", 409)
+    if booked < latest_activity(db, tenant, invoice_id):
+        raise ledger.LedgerError("A payment cannot precede another allocation or reversal for this invoice", 409)
+    if amount > invoice["remaining"]:
+        raise ledger.LedgerError("Payment exceeds the outstanding invoice balance", 409)
+    return invoice
+
+
+def draft_payment(db, actor, data: Payment):
+    ledger.require(actor, "preparer")
+    ledger.lock_workspace(db, actor.tenant)
+    invoice_id = str(data.invoice_id)
+    invoice = verify_payment(db, actor.tenant, invoice_id, data.amount, data.booked)
+    purchase = invoice["direction"] == "purchase"
+    debit, credit = ("2000", "1000") if purchase else ("1000", "1100")
+    proposal = Proposal(booked=data.booked, memo=f"Payment for {invoice['number']}",
+                        lines=[{"account": debit, "debit": data.amount}, {"account": credit, "credit": data.amount}])
+    run = ledger.prepare(db, actor, f"payment:{data.reference.casefold()}", proposal,
+                         {"kind": "payment", "invoice_id": invoice_id, "amount": data.amount,
+                          "reference": data.reference})
+    db.flush()
+    db.add(Allocation(tenant=actor.tenant, payment_run=run.id, invoice_run=invoice_id, amount=data.amount))
+    return run
+
+
+def validate_posting(db, run, proposal):
+    if run.evidence.get("kind") == "payment":
+        link = db.get(Allocation, (run.tenant, run.id))
+        if (link is None or link.invoice_run != run.evidence["invoice_id"]
+                or link.amount != run.evidence["amount"]):
+            raise ledger.LedgerError("Payment allocation evidence does not match", 409)
+        verify_payment(db, run.tenant, link.invoice_run, link.amount, proposal.booked)
+    if run.reversal_of:
+        original = db.get(Journal, (run.tenant, run.reversal_of))
+        if original and applied(db, run.tenant, original.run_id, date.max):
+            raise ledger.LedgerError("Reverse the allocated payments before reversing this invoice", 409)
+        if original:
+            link = db.get(Allocation, (run.tenant, original.run_id))
+            if link:
+                invoice = db.scalar(select(Journal).where(Journal.tenant == run.tenant,
+                                                         Journal.run_id == link.invoice_run))
+                if invoice and proposal.booked < invoice.booked:
+                    raise ledger.LedgerError("Payment reversal cannot precede the invoice", 409)
+                if proposal.booked < latest_activity(db, run.tenant, link.invoice_run):
+                    raise ledger.LedgerError("A reversal cannot precede a later payment allocation", 409)

@@ -25,3 +25,12 @@
 - npm and pip dependency scans reported no known vulnerabilities. These were dependency advisory checks.
 - The Python wheel was installed separately in a container and used to initialize a fresh SQLite demo and validate four skill manifests.
 - Three Chromium Playwright tests passed against the packaged app. Automated axe checks found no violations in the audited views at 1440, 820 and 390 px. Keyboard checks covered mobile navigation and the skip link. See [screenshots](screenshots).
+## 0.2 milestones and verification
+
+- Reproduced 88aa11f before source changes. The baseline passed 29 Python tests, three browser tests, three SDK tests, 51 benchmark cases, and the original isolated PostgreSQL scenario.
+- The expansion passed 43 Python tests. Real Tesseract processed the raster invoice fixture in Docker, and the official SDK exercised the read-only MCP server over stdio. The HTTPX test client emitted its existing deprecation notice.
+- The expanded PostgreSQL run passed the original scenario, PDF evidence review, partial payment, OFX import, and workflow review across a restart. A dump and restore in that isolated project reproduced 14 journal lines, one workflow and one document review. Restored debits and credits both totaled ₹55,948.45.
+- FinTessera Bench passed 61 of 61 synthetic scenarios. The observed p50 was 20.02 ms and p95 was 46.90 ms for the measured in-process API checks. The sample consumed no model calls.
+- The Python wheel seeded a fresh SQLite workspace, validated eight skills and installed a selected playbook. A clean npm tarball install read actual local synthetic invoice balances. The GitHub Action script verified a posted journal against the running API.
+- npm audit and pip audit reported no known vulnerabilities in their scanned dependency sets. See the [expanded security review](SECURITY-0.2.md) for residual risk.
+- Four Playwright tests passed against the packaged app. Axe reported no violations on the audited landing, overview, intake review and workflow screens. Desktop, tablet and mobile screenshots are under [screenshots/0.2](screenshots/0.2).

@@ -12,7 +12,7 @@ from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import agents, gst, ledger
+from . import agents, bank_feed, evidence_graph, exceptions, gst, intake, ledger, subledger, workflows
 from .connectors import capabilities
 from .db import database, migrate
 from .demo import seed
@@ -55,7 +55,7 @@ def create_app(url=None, *, demo=False):
         yield
         engine.dispose()
 
-    app = FastAPI(title="FinTessera", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="FinTessera", version="0.2.0", lifespan=lifespan)
     bearer = HTTPBearer(auto_error=False)
 
     def session():
@@ -81,11 +81,12 @@ def create_app(url=None, *, demo=False):
 
     @app.middleware("http")
     async def protect_responses(request, call_next):
+        limit = intake.MAX_UPLOAD if request.url.path == "/documents/reviews" else MAX_DOCUMENT
         length = request.headers.get("content-length")
         if length is not None and (not length.isascii() or not length.isdigit()
-                                   or len(length) > 8 or int(length) > MAX_DOCUMENT):
-            return JSONResponse({"detail": "Request exceeds 128 KiB"}, status_code=413)
-        if request.method == "POST" and length is None and request.url.path not in ("/health",):
+                                   or len(length) > 8 or int(length) > limit):
+            return JSONResponse({"detail": f"Request exceeds {limit // 1024} KiB"}, status_code=413)
+        if request.method in ("POST", "PUT") and length is None and request.url.path not in ("/health",):
             return JSONResponse({"detail": "Content-Length is required"}, status_code=411)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
@@ -119,7 +120,9 @@ def create_app(url=None, *, demo=False):
         pending = db.scalar(select(func.count()).select_from(Run).where(
             Run.tenant == actor.tenant, Run.status.in_(("pending", "approved"))))
         unmatched = db.scalar(select(func.count()).select_from(BankRow).where(
-            BankRow.tenant == actor.tenant, BankRow.matched_journal.is_(None)))
+            BankRow.tenant == actor.tenant, BankRow.matched_journal.is_(None),
+            ~select(bank_feed.GroupedMatch.journal_id).where(bank_feed.GroupedMatch.tenant == actor.tenant,
+                  bank_feed.GroupedMatch.reference == BankRow.reference).exists()))
         return {"cash": balances.get("1000", 0), "receivables": balances.get("1100", 0),
                 "payables": balances.get("2000", 0), "revenue": totals["revenue"],
                 "expenses": totals["expense"], "pending": pending, "unmatched": unmatched}
@@ -157,11 +160,23 @@ def create_app(url=None, *, demo=False):
     def cancel(run_id: UUID, db: Db, actor: Actor):
         return run_info(ledger.cancel(db, actor, str(run_id)))
 
+    @app.get("/invoices")
+    def invoices(db: Db, actor: Actor, through: date | None = None):
+        return subledger.invoice_balances(db, actor.tenant, through)
+
+    @app.post("/payments", status_code=201)
+    def prepare_payment(data: subledger.Payment, db: Db, actor: Actor):
+        return run_info(subledger.draft_payment(db, actor, data))
+
     @app.get("/journals")
     def journals(db: Db, actor: Actor):
         ids = db.scalars(select(Journal.id).where(Journal.tenant == actor.tenant)
                          .order_by(Journal.booked.desc(), Journal.id).limit(100)).all()
         return [ledger.readback(db, actor.tenant, entry) for entry in ids]
+
+    @app.get("/journals/{journal_id}/evidence-graph")
+    def journal_evidence(journal_id: UUID, db: Db, actor: Actor):
+        return evidence_graph.trace(db, actor.tenant, str(journal_id))
 
     @app.get("/journals/{journal_id}/verification")
     def verify(journal_id: UUID, db: Db, actor: Actor):
@@ -171,13 +186,43 @@ def create_app(url=None, *, demo=False):
     def reverse(journal_id: UUID, data: Reversal, db: Db, actor: Actor):
         return run_info(ledger.reverse(db, actor, str(journal_id), data.booked))
 
-    async def file_body(request: Request):
+    async def read_file(request: Request, limit):
         content = bytearray()
         async for chunk in request.stream():
-            if len(content) + len(chunk) > MAX_DOCUMENT:
-                raise ledger.LedgerError("File exceeds 128 KiB", 413)
+            if len(content) + len(chunk) > limit:
+                raise ledger.LedgerError(f"File exceeds {limit // 1024} KiB", 413)
             content.extend(chunk)
         return bytes(content), request.headers.get("content-type", "").split(";")[0]
+
+    async def file_body(request: Request):
+        return await read_file(request, MAX_DOCUMENT)
+
+    async def document_body(request: Request):
+        return await read_file(request, intake.MAX_UPLOAD)
+
+    @app.post("/documents/reviews", status_code=201)
+    def extract_document(actor: Actor, db: Db, data: Annotated[tuple, Depends(document_body)]):
+        return intake.receive(db, actor, *data)
+
+    @app.get("/documents/reviews")
+    def document_reviews(db: Db, actor: Actor):
+        rows = db.scalars(select(intake.DocumentReview).where(intake.DocumentReview.tenant == actor.tenant)
+                          .order_by(intake.DocumentReview.created.desc(), intake.DocumentReview.id).limit(50))
+        return [{"id": row.id, "sha256": row.sha256, "media": row.media,
+                 "created": row.created, "run_id": row.prepared_run} for row in rows]
+
+    @app.get("/documents/reviews/{review_id}")
+    def document_review(review_id: UUID, db: Db, actor: Actor):
+        return intake.review_info(intake.get_review(db, actor.tenant, str(review_id)))
+
+    @app.post("/documents/reviews/{review_id}/prepare", status_code=201)
+    def prepare_document(review_id: UUID, data: Invoice, db: Db, actor: Actor):
+        # Validate the amount even when the reviewed source has already produced a draft.
+        try:
+            data.as_proposal()
+        except ValueError as exc:
+            raise ledger.LedgerError("Invoice total must be positive and within the transaction limit") from exc
+        return run_info(intake.to_draft(db, actor, str(review_id), data))
 
     @app.post("/documents/invoice", status_code=201,
               openapi_extra={"requestBody": {"required": True, "content": {
@@ -189,8 +234,10 @@ def create_app(url=None, *, demo=False):
     @app.post("/bank/import", status_code=201)
     def bank_import(data: Annotated[tuple, Depends(file_body)], db: Db, actor: Actor):
         content, media = data
+        if media in ("application/x-ofx", "application/ofx"):
+            return bank_feed.import_ofx(db, actor, content)
         if media != "text/csv":
-            raise ledger.LedgerError("Use a text/csv bank statement", 415)
+            raise ledger.LedgerError("Use a CSV or OFX 2.x bank statement", 415)
         return import_csv(db, actor, content)
 
     @app.get("/bank")
@@ -200,6 +247,10 @@ def create_app(url=None, *, demo=False):
     @app.post("/bank/{reference}/match")
     def match_bank(reference: Reference, data: Match, db: Db, actor: Actor):
         return match(db, actor, reference, str(data.journal_id))
+
+    @app.post("/bank/{reference}/group-match")
+    def match_group(reference: Reference, data: bank_feed.GroupSelection, db: Db, actor: Actor):
+        return bank_feed.confirm_group(db, actor, reference, data)
 
     @app.post("/gst/compare")
     def gst_compare(data: gst.Reconciliation, actor: Actor):
@@ -216,6 +267,44 @@ def create_app(url=None, *, demo=False):
     @app.get("/connectors")
     def connectors(actor: Actor):
         return capabilities()
+
+    Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,59}$")]
+
+    @app.get("/workflows/templates")
+    def workflow_templates(actor: Actor):
+        return workflows.TEMPLATES
+
+    @app.get("/workflows")
+    def workflow_versions(db: Db, actor: Actor):
+        return workflows.versions(db, actor.tenant)
+
+    @app.put("/workflows/{slug}", status_code=201)
+    def save_workflow(slug: Slug, data: workflows.SaveWorkflow, db: Db, actor: Actor):
+        return workflows.save(db, actor, slug, data)
+
+    @app.post("/workflows/{slug}/{version}/start", status_code=201)
+    def start_workflow(slug: Slug, version: int, db: Db, actor: Actor):
+        return workflows.start(db, actor, slug, version)
+
+    @app.get("/workflow-runs")
+    def workflow_runs(db: Db, actor: Actor):
+        return workflows.runs(db, actor.tenant)
+
+    @app.get("/workflow-runs/{run_id}")
+    def read_workflow_run(run_id: UUID, db: Db, actor: Actor):
+        return workflows.info(workflows.get_run(db, actor.tenant, str(run_id)))
+
+    @app.post("/workflow-runs/{run_id}/advance")
+    def advance_workflow(run_id: UUID, data: workflows.Step, db: Db, actor: Actor):
+        return workflows.advance(db, actor, str(run_id), data.checkpoint)
+
+    @app.post("/workflow-runs/{run_id}/cancel")
+    def cancel_workflow(run_id: UUID, db: Db, actor: Actor):
+        return workflows.cancel(db, actor, str(run_id))
+
+    @app.get("/exceptions")
+    def exceptions_inbox(db: Db, actor: Actor):
+        return exceptions.inbox(db, actor.tenant)
 
     @app.get("/evidence")
     def evidence(db: Db, actor: Actor):

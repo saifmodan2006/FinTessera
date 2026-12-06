@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
@@ -33,7 +34,7 @@ test("approves, posts and downloads evidence from real services", async ({ page 
   await expect(page.getByRole("status")).toHaveText("Posted and verified against the approved entry.");
   await page.getByRole("link", {name:"General ledger", exact: true}).click();
   const detail = page.locator("details").filter({ hasText: number });
-  await detail.locator("summary").click();
+  await detail.locator(":scope > summary").click();
   const downloaded = page.waitForEvent("download");
   await detail.getByRole("button", {name:"Download verification"}).click();
   expect((await downloaded).suggestedFilename()).toMatch(/^verification-.*\.json$/);
@@ -88,4 +89,69 @@ test("reviews agents, integration status, and normalized GST evidence", async ({
   await expect(page.getByRole("heading", { name: "Suggested matches" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Unidentified card settlement/ })).toBeVisible();
   await page.screenshot({path:testInfo.outputPath("bank-reconciliation.png"), fullPage:true});
+});
+
+
+test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoints", async ({ page }, testInfo) => {
+  await demo(page);
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  const id = "REV-" + Date.now().toString();
+  const pdf = await readFile("../../fixtures/invoice-layout.pdf");
+  const content = Buffer.from(pdf.toString("latin1").replace("REV-0000000000000", id), "latin1");
+  await page.getByLabel("Invoice file").setInputFiles({name: "invoice.pdf", mimeType: "application/pdf", buffer: content});
+  await page.getByRole("button", {name:"Extract invoice"}).click();
+  await expect(page.getByRole("heading", {name:"Review invoice extraction"})).toBeVisible();
+  await expect(page.getByLabel("Invoice number")).toHaveValue(id);
+  await expect(page.getByLabel("Invoice total")).toHaveValue("236.00");
+  await page.getByLabel("Invoice direction").selectOption("purchase");
+  await expect(page.getByLabel("Counterparty")).toHaveValue("Copper Finch Studio");
+  const reviewAudit = await new AxeBuilder({page}).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(reviewAudit.violations).toEqual([]);
+  await page.screenshot({path:testInfo.outputPath("document-review.png"), fullPage:true});
+  await page.getByRole("button", {name:"Prepare reviewed draft"}).click();
+  await expect(page.getByRole("heading", {name:"Purchase invoice " + id})).toBeVisible();
+
+  async function signIn(token: string) {
+    await page.getByRole("button", {name:"Sign out"}).click();
+    await page.getByLabel("Workspace credential").fill(token);
+    await page.getByRole("button", {name:"Open workspace"}).click();
+  }
+  async function post(label: string) {
+    await page.getByRole("link", {name:"Approvals", exact:true}).click();
+    await page.getByRole("row", {name:new RegExp(label)}).getByRole("button", {name:"Review"}).click();
+    await page.getByRole("button", {name:"Simulate posting"}).click();
+    await expect(page.getByRole("columnheader", {name:"Before"})).toBeVisible();
+    await page.getByRole("button", {name:"Approve reviewed entry"}).click();
+    await page.getByRole("button", {name:"Post approved journal"}).click();
+    await expect(page.getByRole("status")).toContainText("Posted and verified");
+  }
+  await signIn("second-pair-of-eyes");
+  await post("Purchase invoice " + id);
+  await signIn("paper-and-ink");
+  await page.getByRole("link", {name:"Invoices", exact:true}).click();
+  await page.getByRole("row", {name:new RegExp(id)}).getByRole("button", {name:"Allocate payment"}).click();
+  await page.getByLabel("Payment reference").fill(id);
+  await page.getByLabel("Posting date", {exact:true}).fill("2026-07-12");
+  await page.getByLabel("Amount in INR").fill("36.00");
+  await page.getByRole("button", {name:"Prepare allocation draft"}).click();
+  await signIn("second-pair-of-eyes");
+  await post("Payment for " + id);
+  await page.getByRole("link", {name:"Invoices", exact:true}).click();
+  await expect(page.getByRole("row", {name:new RegExp(id)})).toContainText("₹200.00");
+
+  await signIn("paper-and-ink");
+  await page.getByRole("link", {name:"Workflows", exact:true}).click();
+  await page.getByRole("button", {name:"Month-end review packet"}).click();
+  await page.getByLabel("Identifier").fill(id.toLowerCase());
+  await page.getByRole("button", {name:"Save version"}).click();
+  await expect(page.getByRole("status")).toHaveText("Saved workflow version 1.");
+  const saved = page.getByRole("region", {name:"Saved versions"}).getByRole("listitem").filter({hasText:id.toLowerCase()});
+  await saved.getByRole("button", {name:"Start workflow"}).click();
+  await expect(page.getByRole("status")).toContainText("Started Month-end review packet.");
+  const run = page.getByRole("region", {name:"Execution history"}).getByRole("listitem").filter({hasText:id.toLowerCase()});
+  await run.getByRole("button", {name:"Run next step"}).click();
+  await expect(run).toContainText("1 checkpoint");
+  const workflowAudit = await new AxeBuilder({page}).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(workflowAudit.violations).toEqual([]);
+  await page.screenshot({path:testInfo.outputPath("workflow-checkpoints.png"), fullPage:true});
 });

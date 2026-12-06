@@ -6,7 +6,7 @@
 
 FinTessera is a local-first accounting automation preview. Turn a structured invoice into a balanced journal, simulate the effect on the books, approve the reviewed entry, then compare the posted lines with the original proposal and source evidence. The demo runs with synthetic INR books and no paid AI account.
 
-![FinTessera running in a desktop browser](docs/screenshots/workspace-1440.png)
+![FinTessera running in a desktop browser](docs/screenshots/0.2/workspace-1440.png)
 
 ## Five-minute start
 
@@ -67,3 +67,8 @@ npm run test:e2e --prefix apps/web
 The golden scenario creates and removes its own synthetic Compose project. Run Playwright with the default Compose project up. See [architecture](docs/ARCHITECTURE.md), [integrations and MCP](docs/INTEGRATIONS.md), [bench methodology](docs/BENCHMARKS.md), [implementation status](docs/IMPLEMENTATION-STATUS.md), [feature matrix and roadmap](docs/FEATURE-MATRIX.md), and [release artifacts](docs/RELEASE.md).
 
 Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md). Original source is licensed under [MIT](LICENSE). Third-party dependencies retain their terms.
+## 0.2 expansion
+
+The workspace now includes a PDF and local OCR review queue, posted invoice balances and partial payments, OFX imports, two-journal bank matching, and a versioned workflow editor. See the [expansion guide](docs/EXPANSION-0.2.md) and [security review](docs/SECURITY-0.2.md).
+
+Run the original and expanded scenarios together against isolated PostgreSQL services with python scripts/golden.py --expanded. The expansion checks document review, payment allocation, evidence, bank import and persisted workflow review after restart.

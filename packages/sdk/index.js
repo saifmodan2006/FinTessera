@@ -31,6 +31,10 @@ export class FinTessera {
     const query = through ? `?${new URLSearchParams({ through })}` : "";
     return this.#request(`/reports${query}`);
   }
+  invoices() { return this.#request("/invoices"); }
+  exceptions() { return this.#request("/exceptions"); }
+  workflowRuns() { return this.#request("/workflow-runs"); }
+  evidence(journalId) { return this.#request("/journals/" + encodeURIComponent(journalId) + "/evidence-graph"); }
   simulate(proposal) { return this.#request("/simulate", proposal); }
   verify(journalId) { return this.#request(`/journals/${encodeURIComponent(journalId)}/verification`); }
 }

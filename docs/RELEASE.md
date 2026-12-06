@@ -1,5 +1,19 @@
 # Release preparation
 
+## 0.2.0 local preview
+
+The expansion builds a Python wheel and source archive, npm SDK tarball, Docker images and an eight-playbook skill bundle. The verification script for the GitHub composite action is included in source. See [the expansion guide](EXPANSION-0.2.md) for supported inputs and shareable test scope.
+
+    python -m build --outdir dist/0.2.0
+    npm pack ./packages/sdk --pack-destination dist/0.2.0
+    python -m tarfile -c dist/0.2.0/fintessera-skills-0.2.0.tar.gz skills
+    docker compose up -d --build --wait
+    python scripts/golden.py --expanded --output dist/golden-0.2.0.json
+
+The default Compose setup remains on loopback and uses a synthetic workspace. Public namespaces and publishing credentials still need separate authorization.
+
+## 0.1.0 baseline
+
 FinTessera 0.1.0 is a local preview. No remote repository, packages, marketplace entries or image tags have been published.
 
 ## Build artifacts

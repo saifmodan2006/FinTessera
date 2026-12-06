@@ -19,13 +19,13 @@ READER = "ledger-reader"
 OTHER = "another-workspace"
 
 
-def request(base, path, *, token=None, payload=None, content_type="application/json", status=200):
+def request(base, path, *, token=None, payload=None, content_type="application/json", status=200, method=None):
     headers = {"Content-Type": content_type}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if payload is not None and not isinstance(payload, bytes):
         payload = json.dumps(payload).encode()
-    req = Request(f"{base}{path}", data=payload, headers=headers)
+    req = Request(f"{base}{path}", data=payload, headers=headers, method=method)
     try:
         result = urlopen(req, timeout=15)
     except HTTPError as exc:
@@ -106,23 +106,95 @@ def scenario(api, web, compose):
                          "two simultaneous posting requests", "restart after approval", "independent readback"]}
 
 
+def expanded_scenario(api, compose):
+    source = (ROOT / "fixtures/invoice-layout.pdf").read_bytes()
+    review = request(api, "/documents/reviews", token=PREP, payload=source,
+                     content_type="application/pdf", status=201)
+    assert review["fields"]["total"]["value"] == "236.00"
+    assert review["fields"]["number"]["sources"][0]["method"] == "pdf-text"
+    review_path = f"/documents/reviews/{review['id']}"
+    request(api, review_path, token=OTHER, status=404)
+    draft = request(api, review_path + "/prepare", token=PREP, status=201,
+                    payload={"direction": "purchase", "party": "Copper Finch Studio", "number": "REV-0000000000000",
+                             "booked": "2026-07-08", "currency": "INR", "total": "236.00"})
+
+    def post(run):
+        path = f"/runs/{run['id']}"
+        approved = request(api, path + "/approve", token=APPROVER, payload={"digest": run["digest"]})
+        return request(api, path + "/execute", token=APPROVER, payload={"token": approved["token"]})["journal"]
+
+    invoice = post(draft)
+    payment = request(api, "/payments", token=PREP, status=201,
+                      payload={"invoice_id": draft["id"], "reference": "GOLD-PAY", "booked": "2026-07-12", "amount": 1200})
+    payment_journal = post(payment)
+    balances = request(api, "/invoices", token=READER)
+    balance = next(row for row in balances if row["id"] == draft["id"])
+    assert (balance["paid"], balance["remaining"]) == (1200, 22400)
+    graph = request(api, f"/journals/{payment_journal['id']}/evidence-graph", token=READER)
+    assert any(edge["relation"] == "allocated_to" and edge["to"] == draft["id"] for edge in graph["edges"])
+    ofx = (ROOT / "fixtures/bank-inr.ofx").read_bytes()
+    assert request(api, "/bank/import", token=PREP, content_type="application/x-ofx", payload=ofx,
+                   status=201)["inserted"] == 1
+    payload = {"expected_version": 0, "definition": {"title": "Live close packet", "nodes": [
+        {"kind": "trial_balance"}, {"kind": "human_review"}, {"kind": "bank_review"}]}}
+    response = request(api, "/workflows/gold-close", token=PREP, payload=payload, method="PUT", status=201)
+    assert response["version"] == 1
+    flow = request(api, "/workflows/gold-close/1/start", token=PREP, payload=b"", status=201)
+    base = f"/workflow-runs/{flow['id']}"
+    assert request(api, base + "/advance", token=PREP, payload={"checkpoint": 0})["status"] == "awaiting_review"
+    compose("restart", "api")
+    wait_ready(api)
+    request(api, base + "/advance", token=PREP, payload={"checkpoint": 1}, status=403)
+    request(api, base + "/advance", token=APPROVER, payload={"checkpoint": 1})
+    checkpoint = request(api, base + "/advance", token=PREP, payload={"checkpoint": 2})
+    assert checkpoint["status"] == "completed"
+    return {"invoice_journal": invoice["id"], "invoice_balance": balance, "evidence_graph": graph,
+            "workflow": checkpoint, "ofx_imported": True}
+
+
+def rehearse_database(compose):
+    db = ("exec", "-T", "db")
+    user = ("-U", "fintessera")
+    destination = "fintessera_restore_rehearsal"
+    archive = "/tmp/fintessera-rehearsal.dump"
+    compose(*db, "pg_dump", *user, "-Fc", "-f", archive, "fintessera")
+    compose(*db, "createdb", *user, destination)
+    compose(*db, "pg_restore", *user, "--exit-on-error", "--no-owner", "-d", destination, archive)
+    sql = ("SELECT count(*), coalesce(sum(debit),0), coalesce(sum(credit),0), "
+           "(SELECT count(*) FROM workflow_runs), (SELECT count(*) FROM document_reviews) FROM lines")
+    query = (*db, "psql", *user, "-At", "-c", sql)
+    live = compose(*query, "fintessera", capture=True)
+    restored = compose(*query, destination, capture=True)
+    assert restored == live and len(restored.split("|")) == 5
+    lines, debits, credits, workflows, reviews = map(int, restored.split("|"))
+    assert lines > 0 and debits == credits > 0 and workflows > 0 and reviews > 0
+    return {"line_count": lines, "debits": debits, "credits": credits,
+            "workflows": workflows, "document_reviews": reviews, "status": "matched"}
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--api-port", type=int, default=18088)
     parser.add_argument("--web-port", type=int, default=13017)
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "golden-verification.json")
+    parser.add_argument("--expanded", action="store_true", help="Check the new document, payment and workflow paths")
     args = parser.parse_args()
     project = f"fintessera-golden-{uuid4().hex[:8]}"
     env = {**os.environ, "FINTESSERA_API_PORT": str(args.api_port), "FINTESSERA_WEB_PORT": str(args.web_port)}
     api, web = (f"http://127.0.0.1:{port}" for port in (args.api_port, args.web_port))
 
-    def compose(*parts):
-        subprocess.run(["docker", "compose", "-p", project, *parts], cwd=ROOT, env=env, check=True)
+    def compose(*parts, capture=False):
+        process = subprocess.run(["docker", "compose", "-p", project, *parts],
+                                 cwd=ROOT, env=env, check=True, capture_output=capture, text=True)
+        return process.stdout.strip() if capture else None
 
     started = time.perf_counter()
     try:
         compose("up", "-d", "--build", "--wait")
         result = scenario(api, web, compose)
+        if args.expanded:
+            result["expansion"] = expanded_scenario(api, compose)
+            result["restore_rehearsal"] = rehearse_database(compose)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"Acceptance passed in {time.perf_counter() - started:.2f}s. Evidence: {args.output}")

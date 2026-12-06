@@ -8,15 +8,18 @@ import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronRight, C
   GitCompareArrows, LayoutGrid, ListChecks, LogOut, ShieldCheck, Upload, Wallet, Workflow, Cable, Receipt, Menu } from "lucide-react";
 import type { Api, Bank, Event, Journal, Overview, Run, Totals, WorkspaceIdentity } from "./types";
 import { money } from "./types";
+import { ExceptionInbox } from "./exception-inbox";
+import { WorkflowBuilder } from "./workflow-builder";
+import { Invoices } from "./invoices";
 import { GstComparison } from "./gst-ui";
 import { Agents, Integrations } from "./developer-ui";
 import { Documents, Reconciliation, RunReview } from "./workflow-ui";
 
 const NAV = [
-  { name: "Overview", icon: LayoutGrid }, { name: "Documents", icon: FileText },
+  { name: "Overview", icon: LayoutGrid }, { name: "Documents", icon: FileText }, { name: "Invoices", icon: Wallet },
   { name: "Bank reconciliation", icon: GitCompareArrows }, { name: "General ledger", icon: BookOpen },
-  { name: "GST reconciliation", icon: Receipt }, { name: "Reports", icon: Activity }, { name: "Approvals", icon: ListChecks },
-  { name: "Evidence", icon: ShieldCheck }, { name: "Agents", icon: Workflow }, { name: "Integrations", icon: Cable },
+  { name: "GST reconciliation", icon: Receipt }, { name: "Reports", icon: Activity }, { name: "Approvals", icon: ListChecks }, { name: "Exceptions", icon: Activity },
+  { name: "Evidence", icon: ShieldCheck }, { name: "Agents", icon: CircleHelp }, { name: "Workflows", icon: Workflow }, { name: "Integrations", icon: Cable },
 ] as const;
 type View = typeof NAV[number]["name"];
 const key = (name: View) => name.toLowerCase().replaceAll(" ", "-");
@@ -129,13 +132,16 @@ function Books({ token, identity, onExit }: { token: string; identity: Workspace
               {view === "Overview" && <a className="button primary" href="#documents" onClick={() => go("Documents")}><Upload size={17} aria-hidden /> Upload invoice</a>}
             </div>
             {view === "Overview" && <Dashboard api={api} version={version} />}
+            {view === "Invoices" && <Invoices api={api} identity={identity} version={version} review={review} />}
             {view === "Documents" && <Documents api={api} identity={identity} version={version} refresh={refresh} review={review} />}
             {view === "Bank reconciliation" && <Reconciliation api={api} identity={identity} version={version} refresh={refresh} />}
             {view === "General ledger" && <Ledger api={api} version={version} />}
             {view === "GST reconciliation" && <GstComparison api={api} />}
             {view === "Reports" && <Reports api={api} version={version} />}
+            {view === "Exceptions" && <ExceptionInbox api={api} />}
             {view === "Approvals" && <Resource<Run[]> api={api} path="/runs" version={version}>
               {items => <RunTable items={items.filter(item => item.status === "pending" || item.status === "approved")} review={review} />}</Resource>}
+            {view === "Workflows" && <WorkflowBuilder api={api} identity={identity} />}
             {view === "Agents" && <Agents api={api} />}
             {view === "Integrations" && <Integrations api={api} />}
             {view === "Evidence" && <Resource<Event[]> api={api} path="/evidence" version={version}>
@@ -150,13 +156,16 @@ function Books({ token, identity, onExit }: { token: string; identity: Workspace
 
 const descriptions: Record<View, string> = {
   Overview: "Balances, exceptions, and recent accounting activity.",
+  Invoices: "Review posted payables, receivables, and payment allocations.",
   Documents: "Upload an invoice and prepare a balanced journal for review.",
   "Bank reconciliation": "Compare bank statement movements with posted cash entries.",
   "General ledger": "Read posted journals and download independent verification.",
   "GST reconciliation": "Compare normalized extracts and inspect mismatches.",
   Reports: "Review the trial balance, balance sheet, and profit and loss totals.",
+  Exceptions: "See open bank, document, and approval items in one queue.",
   Approvals: "Review proposed entries before posting to the ledger.",
   Evidence: "Follow the audit history from preparation through verification.",
+  Workflows: "Build versioned sequences and review durable execution checkpoints.",
   Agents: "Run read-only accounting checks on this workspace.",
   Integrations: "Inspect supported connector operations and their verification status.",
 };
@@ -230,6 +239,7 @@ function Dashboard({ api, version }: { api: Api; version: number }) {
 
 function Ledger({ api, version }: {api: Api; version: number}) {
   const [error, setError] = useState("");
+  const [trace, setTrace] = useState<string>();
   async function download(id: string) {
     setError("");
     try {
@@ -248,6 +258,15 @@ function Ledger({ api, version }: {api: Api; version: number}) {
       <details className="panel" key={item.id}><summary><span><strong>{item.memo}</strong><small>{item.booked}</small></span>
         <strong>{money(item.lines.reduce((sum, line) => sum + line.debit, 0))}</strong></summary>
         <div className="detail-body"><JournalLines lines={item.lines} />
+          <details onToggle={event => { if (event.currentTarget.open) setTrace(item.id); }}><summary>Trace evidence</summary>
+            {trace === item.id && <Resource<{nodes: {id: string; label: string; kind: string}[]; edges: {from: string; to: string; relation: string}[]}>
+              api={api} path={"/journals/" + item.id + "/evidence-graph"} version={version}>
+              {graph => <ol className="evidence-list">{graph.nodes.map(node =>
+                <li key={node.id}><strong>{node.label}</strong> · {human(node.kind)}
+                  <ul>{graph.edges.filter(edge => edge.from === node.id).map((edge, index) =>
+                    <li key={index}>{human(edge.relation)} {graph.nodes.find(candidate => candidate.id === edge.to)?.label}</li>)}</ul></li>)}</ol>}
+            </Resource>}
+          </details>
           <button className="button" onClick={() => download(item.id)}><ArrowDownToLine size={16} aria-hidden /> Download verification</button></div>
       </details>)}{items.length === 0 && <p className="empty">No posted journals.</p>}</div>}</Resource>
   </>;

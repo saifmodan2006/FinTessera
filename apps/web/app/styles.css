@@ -173,3 +173,20 @@ button,a { touch-action:manipulation; }
   .nav-links { display:none; width:100%; }
   .nav-links[data-open=true] { display:flex; flex-wrap:wrap; gap:4px; }
 }
+
+.document-split { display:grid; grid-template-columns:1.05fr 1fr; gap:24px; padding:16px 20px 24px; }
+.document-form,.document-evidence { min-width:0; }
+.document-form label { margin-bottom:10px; }
+.document-evidence details { border-top:1px solid var(--line); padding:9px 0; overflow-wrap:anywhere; }
+.document-evidence ul { padding-inline-start:20px; margin:8px 0; }
+.document-queue { padding:0 20px 10px; list-style:none; }
+.document-queue li { display:flex; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid var(--line); padding-block:9px; }
+@media(max-width:720px) { .document-split { grid-template-columns:1fr; } }
+
+.workflow-form { width:min(100%,680px); }
+.workflow-form textarea { width:100%; min-width:0; font:inherit; color:var(--ink); }
+.workflow-steps { padding-inline-start:23px; }
+.workflow-steps li,.execution-list li { border-top:1px solid var(--line); padding-block:9px; overflow-wrap:anywhere; }
+.workflow-steps .actions,.execution-list .actions { margin-top:6px; }
+.execution-list { list-style:none; padding:0 20px 10px; }
+.execution-list details { padding-block:7px; }

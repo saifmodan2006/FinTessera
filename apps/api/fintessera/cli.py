@@ -20,14 +20,22 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="Initialize a synthetic workspace in the configured database")
     skills = commands.add_parser("skills", help="Validate original portable skill manifests")
-    skills.add_argument("action", choices=["list", "validate"])
+    skills.add_argument("action", choices=["list", "validate", "install"])
+    skills.add_argument("name", nargs="?")
+    skills.add_argument("--target", type=Path)
     skills.add_argument("--root", type=Path, default=Path("skills"))
     commands.add_parser("agents", help="List available deterministic agents")
     agent = commands.add_parser("agent", help="Run an agent against the authenticated workspace")
-    agent.add_argument("name", choices=["audit", "financial-reporting", "bank-reconciliation"])
+    agent.add_argument("name")
     commands.add_parser("doctor", help="Check the configured API")
     commands.add_parser("reports", help="Read the trial balance and statements")
+    commands.add_parser("invoices", help="Read posted invoice balances")
+    commands.add_parser("workflows", help="List saved workflow versions")
+    commands.add_parser("exceptions", help="List open items for human review")
     commands.add_parser("runs", help="List recent accounting runs")
+    tally = commands.add_parser("tally-ledgers", help="Read a local TallyPrime ledger-master export")
+    tally.add_argument("file", type=Path)
+    tally.add_argument("--company", required=True)
     commands.add_parser("erpnext-invoices", help="Read one page of submitted INR ERPNext sales invoices")
     commands.add_parser("mcp", help="Start the read-only MCP server over stdio")
     init = commands.add_parser("init", help="Initialize a private INR workspace and print its credentials")
@@ -38,18 +46,29 @@ def main():
     simulate.add_argument("file", type=Path)
     verify = commands.add_parser("verify", help="Compare a posted journal with its approved proposal")
     verify.add_argument("journal_id", type=valid_uuid)
+    evidence = commands.add_parser("evidence", help="Export a posted journal evidence graph")
+    evidence.add_argument("journal_id", type=valid_uuid)
     serve = commands.add_parser("serve", help="Start the application API")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8088)
     args = parser.parse_args()
     try:
         if args.command == "skills":
-            from .skill_registry import discover
+            from .skill_registry import discover, install
+            if args.action == "install":
+                if not args.name or not args.target:
+                    raise LedgerError("Skill installation requires a name and --target")
+                print(json.dumps(install(args.root, args.name, args.target), indent=2))
+                return
             records = discover(args.root)
             print(json.dumps(records if args.action == "list" else {"valid": len(records)}, indent=2))
             return
         if args.command == "serve":
             uvicorn.run("fintessera.api:app_factory", factory=True, host=args.host, port=args.port)
+            return
+        if args.command == "tally-ledgers":
+            from .tally import ledger_export
+            print(json.dumps(ledger_export(args.file, args.company), indent=2))
             return
         if args.command == "erpnext-invoices":
             from .connectors import erpnext_from_env
@@ -108,13 +127,19 @@ def provision(db, args):
 
 def request(args):
     api = os.environ.get("FINTESSERA_API", "http://127.0.0.1:8088").rstrip("/")
+    parsed = httpx.URL(api)
+    if (parsed.userinfo or not parsed.host or parsed.query or parsed.fragment or parsed.path != "/"
+            or (parsed.scheme != "https" and not (parsed.scheme == "http"
+                    and parsed.host in ("localhost", "127.0.0.1", "::1")))):
+        raise LedgerError("The API origin must use HTTPS or loopback HTTP")
     headers = {}
     if args.command != "doctor":
         token = os.environ.get("FINTESSERA_TOKEN")
         if not token:
             raise LedgerError("Set FINTESSERA_TOKEN to a workspace credential")
         headers["Authorization"] = f"Bearer {token}"
-    routes = {"doctor": "/health", "reports": "/reports", "runs": "/runs", "agents": "/agents"}
+    routes = {"doctor": "/health", "reports": "/reports", "runs": "/runs", "agents": "/agents",
+              "invoices": "/invoices", "workflows": "/workflows", "exceptions": "/exceptions"}
     with httpx.Client(base_url=api, headers=headers, timeout=10, trust_env=False) as client:
         if args.command == "simulate":
             with args.file.open("rb") as file:
@@ -122,6 +147,8 @@ def request(args):
             response = client.post("/simulate", content=body, headers={"Content-Type": "application/json"})
         elif args.command == "agent":
             response = client.post(f"/agents/{args.name}", content=b"")
+        elif args.command == "evidence":
+            response = client.get(f"/journals/{args.journal_id}/evidence-graph")
         elif args.command == "verify":
             response = client.get(f"/journals/{args.journal_id}/verification")
         else:

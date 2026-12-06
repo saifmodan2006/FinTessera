@@ -19,3 +19,18 @@ The official Python SDK handshake, discovery, tool calls, validation and absence
 ## GSTR-2B comparison
 
 Download authorized data from the GST portal and normalize B2B purchase invoices to the fixture format. Supply the two lists in a single JSON file. Match keys use supplier GSTIN and a case-insensitive invoice number. The result flags missing rows, duplicate keys, and differences in date, taxable amount or tax amount. This workflow compares supplied data and has no effect on the ledger, credit eligibility or returns. [GST portal GSTR-2B manual](https://tutorial.gst.gov.in/userguide/returns/Manual_gstr2b.htm)
+## TallyPrime ledger masters
+
+Export accounting ledger masters as UTF-8 XML from an authorized local TallyPrime company. Run the file reader locally.
+
+    fintessera tally-ledgers fixtures/tally-ledgers.xml --company "Riverstone Studio"
+
+The result contains ledger names, parent groups, available GUIDs, and the source hash. Company is an operator-supplied label because the fixture contract does not verify the export company. The adapter opens no listening service. The supported fixture is synthetic, and an authorized TallyPrime installation is needed for end-to-end verification. [TallyPrime export guide](https://help.tallysolutions.com/export-data-in-tally/)
+
+## Additional MCP tooling
+
+The stdio server also lists posted invoices, review exceptions, workflow runs and connector capabilities, and retrieves a posted evidence graph. Its five new tools are read-only.
+
+## Skill bundle
+
+From the checkout or an unpacked skill bundle, use fintessera skills list to see the available playbooks. Install a selected local playbook by running fintessera skills install payment-allocation --target <client-skill-directory>. Add --root if the unpacked skills directory is elsewhere. The installer copies reviewed Markdown files and rejects an existing installation instead of overwriting it.
