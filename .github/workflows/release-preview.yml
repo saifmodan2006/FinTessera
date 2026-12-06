@@ -34,6 +34,13 @@ jobs:
       - run: python scripts/bench_assistant.py --dataset fixtures/evaluation/assistant-reliability.json --output dist/assistant-reliability-0.5.0.json
       - run: python scripts/golden.py --expanded --preview --browser --output dist/golden-0.5.0.json
       - run: python scripts/release_preview.py
+      - name: Verify the wheel and skills in a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/fintessera-wheel"
+          "$RUNNER_TEMP/fintessera-wheel/bin/python" -m pip install -r requirements.lock
+          "$RUNNER_TEMP/fintessera-wheel/bin/python" -m pip install --no-deps dist/0.5.0/fintessera-0.5.0-py3-none-any.whl
+          tar -xzf dist/0.5.0/fintessera-skills-0.5.0.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/fintessera-wheel/bin/python" scripts/smoke_distribution.py --skills "$RUNNER_TEMP/skills"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-candidate
