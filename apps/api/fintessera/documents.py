@@ -53,7 +53,7 @@ def prepare_invoice(db, actor, invoice, source_hash, review=None):
     # Preserve the established business fingerprint for legacy and reviewed imports.
     source = f"invoice:{digest([invoice.direction, invoice.party.casefold(), invoice.number.casefold()])}"
     evidence = {"kind": "invoice", "sha256": source_hash,
-                "fields": invoice.model_dump(mode="json"), "tax_review": "not evaluated"}
+                "fields": invoice.model_dump(mode="json", exclude_none=True), "tax_review": "not evaluated"}
     if review is not None:
         evidence.update(review)
     return prepare(db, actor, source, invoice.as_proposal(), evidence)

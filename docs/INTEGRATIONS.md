@@ -10,6 +10,8 @@ Configure FINTESSERA_ERPNEXT_ORIGIN, FINTESSERA_ERPNEXT_COMPANY, FINTESSERA_ERPN
 
 Run `fintessera erpnext-accounts` to list active posting accounts for the configured company. An isolated ERPNext v16.62.0 sandbox verified scoped authentication, company discovery, normalization of 67 posting accounts, empty invoice and ledger queries, and a missing invoice response. Populated invoice and ledger results and successful exact invoice readback have fixture coverage. Validate the document fields and permissions of your specific ERPNext instance before use. [Sandbox results](erpnext-sandbox-v0.5.0.json) · [Frappe API reference](https://docs.frappe.io/framework/user/en/api/rest)
 
+The development adapter adds explicit `--offset` and `--limit` options to the accounts, sales invoices, and general ledger commands. For example, use `fintessera erpnext-accounts --offset 20 --limit 20` for the second page. Increment the offset by the page size and stop when the response is shorter than the requested limit. Export during a stable reporting window and reconcile external IDs, since records inserted or removed during an export can move between offset pages. HTTP 429 produces a rate-limit error for the operator and the connector leaves retry timing to the caller. Pagination has HTTP fixture coverage. [Frappe pagination](https://docs.frappe.io/framework/user/en/api/rest)
+
 ## Local MCP
 
 Run fintessera mcp from a client that supports stdio. Provide an initialized FINTESSERA_DATABASE_URL and a read-only FINTESSERA_TOKEN through the client's environment. Use the absolute installed CLI path if the environment has no shared PATH. See [the configuration example](../examples/mcp.json).

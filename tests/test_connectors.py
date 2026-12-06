@@ -103,3 +103,39 @@ def test_erpnext_active_posting_accounts_preserve_currency_and_company():
     assert (result.external_id, result.category, result.currency) == ("Sales - R", "revenue", "INR")
     with pytest.raises(LedgerError):
         adapter(lambda _: httpx.Response(200, json={"data": [{**account, "company": "Other"}]})).accounts()
+
+
+def test_erpnext_pages_preserve_order_and_validate_bounds():
+    names = ["Account A", "Account B", "Account C"]
+    calls = []
+
+    def respond(request):
+        assert request.url.params["order_by"] == "name asc"
+        start, limit = (int(request.url.params[key]) for key in ("limit_start", "limit_page_length"))
+        calls.append((start, limit))
+        return httpx.Response(200, json={"data": [
+            {"name": name, "company": "Riverstone", "account_name": name, "root_type": "Asset",
+             "account_currency": "INR"} for name in names[start:start + limit]
+        ]})
+
+    reader = adapter(respond)
+    assert [row.external_id for row in reader.accounts(limit=2)] == names[:2]
+    assert [row.external_id for row in reader.accounts(offset=2, limit=2)] == names[2:]
+    with pytest.raises(LedgerError):
+        reader.accounts(offset=-1)
+    with pytest.raises(LedgerError):
+        reader.accounts(limit=101)
+    assert calls == [(0, 2), (2, 2)]
+
+
+def test_erpnext_rate_limit_is_structured_and_is_not_retried():
+    calls = []
+
+    def respond(request):
+        calls.append(request.method)
+        return httpx.Response(429, headers={"Retry-After": "30"})
+
+    with pytest.raises(LedgerError) as error:
+        adapter(respond).invoices(offset=10, limit=5)
+    assert error.value.status == 429
+    assert calls == ["GET"]

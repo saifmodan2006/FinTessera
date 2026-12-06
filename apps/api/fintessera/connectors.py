@@ -84,8 +84,8 @@ class ERPNext:
         self.company = company
         self.transport = transport
 
-    def invoices(self):
-        return self.read_invoices()
+    def invoices(self, *, offset=0, limit=100):
+        return self.read_invoices(offset=offset, limit=limit)
 
     def invoice_readback(self, external_id):
         if not isinstance(external_id, str) or not 1 <= len(external_id) <= 140:
@@ -97,7 +97,7 @@ class ERPNext:
             raise LedgerError("ERPNext invoice readback did not match the requested identifier", 502)
         return rows[0]
 
-    def read_invoices(self, external_id=None):
+    def read_invoices(self, external_id=None, *, offset=0, limit=100):
         filters = [
             ["company", "=", self.company], ["docstatus", "=", 1], ["is_return", "=", 0], ["currency", "=", "INR"],
         ]
@@ -106,29 +106,31 @@ class ERPNext:
         return self.read("Sales%20Invoice", self.fields, filters, "posting_date desc, name asc", lambda row: ExternalInvoice(
             external_id=row["name"], source_company=self.company_scope(row["company"]), booked=row["posting_date"],
             currency=row["currency"], total_minor=minor(row["grand_total"]),
-            total_tax_minor=minor(row["total_taxes_and_charges"]), customer=row["customer"]))
+            total_tax_minor=minor(row["total_taxes_and_charges"]), customer=row["customer"]),
+            offset=offset, limit=limit)
 
     def companies(self):
         return self.read("Company", ["name", "default_currency"], [["name", "=", self.company]], "name asc",
                          lambda row: ExternalCompany(name=self.company_scope(row["name"]),
                                                      default_currency=row["default_currency"]))
 
-    def accounts(self):
+    def accounts(self, *, offset=0, limit=100):
         return self.read("Account", ["name", "company", "account_name", "root_type", "account_currency"],
                          [["company", "=", self.company], ["disabled", "=", 0], ["is_group", "=", 0]],
                          "name asc", lambda row: ExternalAccount(
                              external_id=row["name"], source_company=self.company_scope(row["company"]),
                              name=row["account_name"], currency=row["account_currency"],
-                             category="revenue" if row["root_type"] == "Income" else row["root_type"].lower()))
+                             category="revenue" if row["root_type"] == "Income" else row["root_type"].lower()),
+                         offset=offset, limit=limit)
 
-    def general_ledger(self):
+    def general_ledger(self, *, offset=0, limit=100):
         companies = self.companies()
         if len(companies) != 1 or companies[0].default_currency != "INR":
             raise LedgerError("The configured INR company is unavailable to this credential", 409)
         return self.read("GL%20Entry", ["name", "company", "posting_date", "account", "voucher_type",
                                         "voucher_no", "debit", "credit", "is_cancelled"],
                          [["company", "=", self.company], ["is_cancelled", "=", 0]],
-                         "posting_date desc, name asc", self.ledger_row)
+                         "posting_date desc, name asc", self.ledger_row, offset=offset, limit=limit)
 
     def ledger_row(self, row):
         if type(row["is_cancelled"]) is not int or row["is_cancelled"] != 0:
@@ -143,11 +145,14 @@ class ERPNext:
             raise LedgerError("ERPNext returned data outside the configured company", 502)
         return name
 
-    def read(self, resource, fields, filters, order_by, normalize):
+    def read(self, resource, fields, filters, order_by, normalize, *, offset=0, limit=100):
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
+            raise LedgerError("Use a nonnegative ERPNext offset and a page size between 1 and 100")
         params = {
             "fields": json.dumps(fields),
             "filters": json.dumps(filters),
-            "limit_page_length": 100,
+            "limit_start": offset,
+            "limit_page_length": limit,
             "order_by": order_by,
         }
         try:
@@ -155,13 +160,17 @@ class ERPNext:
                               follow_redirects=False, headers=self.headers) as client:
                 raw = self.download(client, resource, params)
             rows = json.loads(raw, parse_float=Decimal)["data"]
-            if not isinstance(rows, list) or len(rows) > 100:
+            if not isinstance(rows, list) or len(rows) > limit:
                 raise ValueError
             result = [normalize(row) for row in rows]
             identifiers = {row["name"] for row in rows}
             if len(identifiers) != len(rows):
                 raise LedgerError("ERPNext response contains duplicate external identifiers", 502)
             return result
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:
+                raise LedgerError("ERPNext rate limited this read. Wait before requesting another page", 429) from None
+            raise LedgerError("ERPNext read failed. Check the origin, credentials and service status", 502) from None
         except httpx.HTTPError:
             raise LedgerError("ERPNext read failed. Check the origin, credentials and service status", 502) from None
         except (KeyError, TypeError, ValueError, ValidationError, InvalidOperation, RecursionError) as exc:

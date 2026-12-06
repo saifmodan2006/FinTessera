@@ -50,10 +50,12 @@ def main():
     tally = commands.add_parser("tally-ledgers", help="Read a local TallyPrime ledger-master export")
     tally.add_argument("file", type=Path)
     tally.add_argument("--company", required=True)
-    commands.add_parser("erpnext-invoices", help="Read one page of submitted INR ERPNext sales invoices")
     commands.add_parser("erpnext-companies", help="Discover the configured ERPNext company")
-    commands.add_parser("erpnext-accounts", help="Read one page of active posting accounts in the configured company")
-    commands.add_parser("erpnext-ledger", help="Read one page of ERPNext general ledger entries")
+    for command, purpose in (("invoices", "submitted INR sales invoices"), ("accounts", "active posting accounts"),
+                             ("ledger", "general ledger entries")):
+        page = commands.add_parser(f"erpnext-{command}", help=f"Read a page of ERPNext {purpose}")
+        page.add_argument("--offset", type=int, default=0)
+        page.add_argument("--limit", type=int, default=100)
     erp_readback = commands.add_parser("erpnext-verify-invoice", help="Read a submitted ERPNext invoice by exact external ID")
     erp_readback.add_argument("external_id")
     commands.add_parser("mcp", help="Start the read-only MCP server over stdio")
@@ -130,7 +132,8 @@ def main():
                 return
             read = {"erpnext-invoices": connector.invoices, "erpnext-companies": connector.companies,
                     "erpnext-accounts": connector.accounts, "erpnext-ledger": connector.general_ledger}[args.command]
-            print(json.dumps([item.model_dump(mode="json") for item in read()], indent=2))
+            rows = read() if args.command == "erpnext-companies" else read(offset=args.offset, limit=args.limit)
+            print(json.dumps([item.model_dump(mode="json") for item in rows], indent=2))
             return
         if args.command == "mcp":
             from .gateway import main as run_gateway

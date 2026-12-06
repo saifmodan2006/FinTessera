@@ -13,6 +13,10 @@ export type ReportEvidence = {
     credit_minor: number; trace_path: string }[];
 };
 export type ConnectorCapability = { id: string; capabilities: string[]; verification: string };
+export type AgingTotals = { outstanding_minor: number; invoice_count: number; unknown_due: number;
+  current: number; overdue_1_30: number; overdue_31_60: number; overdue_61_90: number; overdue_91_plus: number };
+export type InvoiceAging = AgingTotals & { as_of: string; direction: "purchase" | "sale"; currency: "INR";
+  parties: (AgingTotals & { party: string })[] };
 export type Simulation = { currency: "INR"; digest: string; changes: Record<string, number>;
   profit_change: number; debits: number; credits: number; through: string;
   accounts: {code: string; before: number; change: number; after: number}[] };
@@ -35,7 +39,8 @@ export class FinTessera {
   trialBalance(through?: string): Promise<TrialBalance>;
   reportEvidence(through?: string): Promise<ReportEvidence>;
   invoices(): Promise<{id: string; journal_id: string; number: string; party: string; booked: string;
-    currency: "INR"; direction: "purchase" | "sale"; total: number; paid: number; remaining: number}[]>;
+    due?: string; currency: "INR"; direction: "purchase" | "sale"; total: number; paid: number; remaining: number}[]>;
+  invoiceAging(direction: "purchase" | "sale", asOf: string): Promise<InvoiceAging>;
   exceptions(): Promise<{kind: string; reference: string; title: string; state: string; action: string}[]>;
   connectors(): Promise<ConnectorCapability[]>;
   assistantProviders(): Promise<{ id: string; model: string | null }[]>;

@@ -213,18 +213,20 @@ def to_draft(db, actor, review_id, invoice: Invoice):
     require(actor, "preparer")
     lock_workspace(db, actor.tenant)
     review = get_review(db, actor.tenant, review_id)
+    reviewed = invoice.model_dump(mode="json", exclude_none=True)
     if review.prepared_run is not None:
         prior = db.get(Run, (actor.tenant, review.prepared_run))
-        if prior.evidence["fields"] != invoice.model_dump(mode="json"):
+        if prior.evidence["fields"] != reviewed:
             raise LedgerError("A draft already exists for different reviewed values", 409)
         return prior
-    reviewed = invoice.model_dump(mode="json")
     party_key = "supplier" if invoice.direction == "purchase" else "customer"
     extracted = review.extraction["fields"]
     corrected = [key for key in ("number", "booked", "currency", "total")
                  if extracted[key]["value"] != reviewed[key]]
     if extracted[party_key]["value"] != reviewed["party"]:
         corrected.append("party")
+    if invoice.due is not None:
+        corrected.append("due")
     run = prepare_invoice(db, actor, invoice, review.sha256,
                           {"review_id": review.id, "observations": review.extraction,
                            "corrected_fields": corrected})

@@ -1,10 +1,10 @@
 """Posted invoice balances and approved INR payment allocations."""
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 from sqlalchemy import BigInteger, CheckConstraint, ForeignKeyConstraint, Index, String, and_, func, select
 from sqlalchemy.orm import Mapped, aliased, mapped_column
 
@@ -32,6 +32,31 @@ class Payment(Input):
     reference: Reference
     booked: PostingDate
     amount: Annotated[int, Field(strict=True, gt=0, le=LIMIT)]
+
+
+InvoiceDirection = Literal["purchase", "sale"]
+
+
+class AgingTotals(BaseModel):
+    outstanding_minor: int = 0
+    invoice_count: int = 0
+    unknown_due: int = 0
+    current: int = 0
+    overdue_1_30: int = 0
+    overdue_31_60: int = 0
+    overdue_61_90: int = 0
+    overdue_91_plus: int = 0
+
+
+class AgingParty(AgingTotals):
+    party: str
+
+
+class AgingReport(AgingTotals):
+    as_of: date
+    direction: InvoiceDirection
+    currency: Literal["INR"] = "INR"
+    parties: list[AgingParty] = Field(default_factory=list)
 
 
 def active_journals(tenant, through):
@@ -67,21 +92,52 @@ def invoice_summary(run, journal_id, booked, paid):
     return {"id": run.id, "journal_id": journal_id, "direction": fields["direction"], "number": fields["number"],
             "party": fields["party"], "booked": booked.isoformat(), "total": total, "paid": paid,
             "remaining": total - paid, "currency": fields["currency"],
+            **({"due": fields["due"]} if fields.get("due") is not None else {}),
             **({"fx": run.evidence["fx"]} if "fx" in run.evidence else {})}
 
 
 def invoice_balances(db, tenant, through=None):
-    through = through or date.max
+    query = invoice_rows(tenant, through or date.max)
+    rows = db.execute(query.limit(200))
+    return [invoice_summary(run, jid, booked, int(paid)) for run, jid, booked, paid in rows]
+
+
+def invoice_rows(tenant, through):
     posted = active_journals(tenant, through)
     payments = (select(Allocation.invoice_run, func.sum(Allocation.amount).label("paid"))
                 .join(posted, and_(Allocation.tenant == posted.c.tenant, Allocation.payment_run == posted.c.run_id))
                 .where(Allocation.tenant == tenant).group_by(Allocation.invoice_run)).subquery()
-    rows = db.execute(select(Run, posted.c.id, posted.c.booked, func.coalesce(payments.c.paid, 0))
-                      .join(posted, and_(Run.tenant == posted.c.tenant, Run.id == posted.c.run_id))
-                      .outerjoin(payments, payments.c.invoice_run == Run.id)
-                      .where(Run.tenant == tenant, Run.evidence["kind"].as_string() == "invoice")
-                      .order_by(posted.c.booked.desc(), Run.id).limit(200))
-    return [invoice_summary(run, jid, booked, int(paid)) for run, jid, booked, paid in rows]
+    return (select(Run, posted.c.id, posted.c.booked, func.coalesce(payments.c.paid, 0))
+            .join(posted, and_(Run.tenant == posted.c.tenant, Run.id == posted.c.run_id))
+            .outerjoin(payments, payments.c.invoice_run == Run.id)
+            .where(Run.tenant == tenant, Run.evidence["kind"].as_string() == "invoice")
+            .order_by(posted.c.booked.desc(), Run.id))
+
+
+def aging(db, tenant, direction: InvoiceDirection, as_of: date) -> AgingReport:
+    report = AgingReport(direction=direction, as_of=as_of)
+    parties: dict[str, AgingParty] = {}
+    query = invoice_rows(tenant, as_of).where(Run.evidence["fields"]["direction"].as_string() == direction)
+    for run, journal_id, booked, paid in db.execute(query.execution_options(yield_per=200)):
+        invoice = invoice_summary(run, journal_id, booked, int(paid))
+        amount = invoice["remaining"]
+        if amount <= 0:
+            continue
+        party_key = invoice["party"].casefold()
+        if party_key not in parties:
+            parties[party_key] = AgingParty(party=invoice["party"])
+        bucket = "unknown_due"
+        if "due" in invoice:
+            days_overdue = (as_of - date.fromisoformat(invoice["due"])).days
+            bucket = next((name for limit, name in ((0, "current"), (30, "overdue_1_30"),
+                          (60, "overdue_31_60"), (90, "overdue_61_90")) if days_overdue <= limit),
+                          "overdue_91_plus")
+        for totals in (report, parties[party_key]):
+            totals.outstanding_minor += amount
+            totals.invoice_count += 1
+            setattr(totals, bucket, getattr(totals, bucket) + amount)
+    report.parties = sorted(parties.values(), key=lambda party: (-party.outstanding_minor, party.party.casefold()))
+    return report
 
 
 def latest_activity(db, tenant, invoice_run):
