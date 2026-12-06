@@ -61,6 +61,7 @@ class Invoice(Input):
     number: Reference
     party: Reference
     booked: PostingDate
+    due: PostingDate | None = None
     currency: Literal["INR"]
     total: Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,10})(\.[0-9]{1,2})?$")]
 

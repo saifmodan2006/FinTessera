@@ -47,6 +47,7 @@ class ForeignInvoice(Quote):
     number: Reference
     party: Reference
     direction: Literal["sale", "purchase"]
+    due: PostingDate | None = None
 
 
 class Settlement(Quote):
@@ -103,8 +104,9 @@ def invoice(db, actor, data):
     quote = convert(db, actor.tenant, data)
     minor = quote["base_minor"]
     canonical = Invoice(direction=data.direction, number=data.number, party=data.party, booked=data.booked,
-                        currency="INR", total=f"{minor // 100}.{minor % 100:02d}")
-    source = ledger.digest({"origin": "foreign_invoice", "input": data.model_dump(mode="json"), "fx": quote})
+                        due=data.due, currency="INR", total=f"{minor // 100}.{minor % 100:02d}")
+    source = ledger.digest({"origin": "foreign_invoice", "input": data.model_dump(mode="json", exclude_none=True),
+                            "fx": quote})
     return prepare_invoice(db, actor, canonical, source, {"fx": quote})
 
 

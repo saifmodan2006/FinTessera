@@ -1,5 +1,10 @@
 # Implementation status
 
+## Payable and receivable aging
+
+- Structured invoice import, document review and foreign invoice drafts carry optional due dates into invoice evidence. The dated report handles partial payments, dated reversals, separate tenant scope and legacy invoices without due dates. It is available in the Invoices view, the REST API, the TypeScript SDK and the read-only stdio tool catalog.
+- A Linux container passed 28 targeted accounting, subledger, document, FX and MCP tests. The aging regression verified every bucket boundary, exact outstanding totals, cutoff handling, and tenant isolation. Web TypeScript and SDK fixture checks passed.
+
 ## Post-release SDK work
 
 - The TypeScript SDK on `main` can read the connector catalog and trace dated trial-balance totals back to contributing journals. Three SDK tests passed against a loopback HTTP fixture and the running synthetic workspace. The integration test matched the report exactly at 5,445,000 paise in debits, reconciled the contributions to that total, and followed a journal to its verification evidence. This change is available from source on `main`.

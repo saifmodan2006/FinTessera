@@ -12,7 +12,7 @@ from .db import database
 from .connectors import capabilities
 from .evidence_graph import report_sources, trace
 from .exceptions import inbox
-from .subledger import invoice_balances
+from .subledger import AgingReport, InvoiceDirection, aging, invoice_balances
 from .workflows import runs as workflow_runs
 from .ledger import authenticate, chart, readback, report, simulate, verification
 from .models import Workspace
@@ -115,6 +115,12 @@ def server():
         """List posted invoice balances and applied payments visible to this workspace."""
         with read() as db:
             return invoice_balances(db, tenant, through)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_invoice_aging(direction: InvoiceDirection, as_of: date) -> AgingReport:
+        """Report payable or receivable aging in INR minor units as of an explicit date."""
+        with read() as db:
+            return aging(db, tenant, direction, as_of)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def list_exceptions() -> list[dict[str, str]]:

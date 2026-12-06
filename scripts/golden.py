@@ -117,7 +117,7 @@ def expanded_scenario(api, compose):
     request(api, review_path, token=OTHER, status=404)
     draft = request(api, review_path + "/prepare", token=PREP, status=201,
                     payload={"direction": "purchase", "party": "Copper Finch Studio", "number": "REV-0000000000000",
-                             "booked": "2026-07-08", "currency": "INR", "total": "236.00"})
+                             "booked": "2026-07-08", "due": "2026-07-10", "currency": "INR", "total": "236.00"})
 
     def post(run):
         path = f"/runs/{run['id']}"
@@ -131,6 +131,9 @@ def expanded_scenario(api, compose):
     balances = request(api, "/invoices", token=READER)
     balance = next(row for row in balances if row["id"] == draft["id"])
     assert (balance["paid"], balance["remaining"]) == (1200, 22400)
+    aging = request(api, "/invoices/aging?direction=purchase&as_of=2026-07-12", token=READER)
+    supplier = next(row for row in aging["parties"] if row["party"] == "Copper Finch Studio")
+    assert supplier["overdue_1_30"] == 22400
     graph = request(api, f"/journals/{payment_journal['id']}/evidence-graph", token=READER)
     assert any(edge["relation"] == "allocated_to" and edge["to"] == draft["id"] for edge in graph["edges"])
     ofx = (ROOT / "fixtures/bank-inr.ofx").read_bytes()
@@ -150,7 +153,7 @@ def expanded_scenario(api, compose):
     checkpoint = request(api, base + "/advance", token=PREP, payload={"checkpoint": 2})
     assert checkpoint["status"] == "completed"
     return {"invoice_journal": invoice["id"], "invoice_balance": balance, "evidence_graph": graph,
-            "workflow": checkpoint, "ofx_imported": True}
+            "payable_aging": aging, "workflow": checkpoint, "ofx_imported": True}
 
 
 def rehearse_database(compose):

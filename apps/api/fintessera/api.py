@@ -203,6 +203,11 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def invoices(db: Db, actor: Actor, through: date | None = None):
         return subledger.invoice_balances(db, actor.tenant, through)
 
+    @app.get("/invoices/aging")
+    def invoice_aging(db: Db, actor: Actor, direction: subledger.InvoiceDirection,
+                      as_of: date) -> subledger.AgingReport:
+        return subledger.aging(db, actor.tenant, direction, as_of)
+
     @app.post("/payments", status_code=201)
     def prepare_payment(data: subledger.Payment, db: Db, actor: Actor):
         return run_info(subledger.draft_payment(db, actor, data))
