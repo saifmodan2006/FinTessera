@@ -1,0 +1,125 @@
+name: Publish signed-in registry packages
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing public GitHub release tag
+        required: true
+        type: string
+      registry:
+        type: choice
+        required: true
+        options: [pypi, npm]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: publish-${{ inputs.registry }}-${{ inputs.release_tag }}
+jobs:
+  assets:
+    if: github.ref == 'refs/heads/main' && github.repository == 'saifmodan2006/FinTessera'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.assets.outputs.version }}
+    steps:
+      - id: assets
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          REGISTRY: ${{ inputs.registry }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${RELEASE_TAG#v}"
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName |
+            jq -e --arg tag "$RELEASE_TAG" '.isDraft == false and .tagName == $tag'
+          mkdir release
+          cd release
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
+          curl --fail --location --silent --show-error --remote-name "$base/SHA256SUMS"
+          mkdir ../publish
+          if [[ "$REGISTRY" == pypi ]]; then
+            assets=("fintessera-$version-py3-none-any.whl" "fintessera-$version.tar.gz")
+          else
+            assets=("fintessera-$version.tgz")
+          fi
+          for asset in "${assets[@]}"; do
+            curl --fail --location --silent --show-error --remote-name "$base/$asset"
+            awk -v name="$asset" '$2 == name {print; found++} END {if (found != 1) exit 1}' SHA256SUMS |
+              sha256sum --check --strict
+            mv "$asset" ../publish/
+          done
+          if [[ "$REGISTRY" == npm ]]; then
+            tar -xOf "../publish/${assets[0]}" package/package.json |
+              jq -e --arg version "$version" --arg repository "git+https://github.com/$GITHUB_REPOSITORY.git" \
+                '.name == "fintessera" and .version == $version and .repository.url == $repository'
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: registry-assets
+          path: publish/
+          if-no-files-found: error
+  pypi:
+    if: inputs.registry == 'pypi'
+    needs: assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: registry-assets
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9bd32cbe73a98c7f6766f8a527e
+  npm:
+    if: inputs.registry == 'npm'
+    needs: assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: registry-assets
+          path: dist
+      - run: npm publish ./dist/fintessera-*.tgz --access public
+  anonymous-install:
+    needs: [assets, pypi, npm]
+    if: always() && (needs.pypi.result == 'success' || needs.npm.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        if: inputs.registry == 'pypi'
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: inputs.registry == 'npm'
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - env:
+          VERSION: ${{ needs.assets.outputs.version }}
+          REGISTRY: ${{ inputs.registry }}
+        run: |
+          cd "$(mktemp -d)"
+          if [[ "$REGISTRY" == pypi ]]; then
+            python -m venv venv
+            venv/bin/python -m pip --isolated install --index-url https://pypi.org/simple "fintessera==$VERSION"
+            FINTESSERA_DATABASE_URL="sqlite:///$PWD/demo.db" venv/bin/fintessera demo
+          else
+            npm install --registry=https://registry.npmjs.org "fintessera@$VERSION"
+            node --input-type=module -e 'import { FinTessera } from "fintessera"; if (typeof FinTessera !== "function") process.exit(1)'
+          fi

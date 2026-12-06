@@ -1,0 +1,68 @@
+name: Publish verified release container
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing public GitHub release tag
+        required: true
+        type: string
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: container-${{ inputs.release_tag }}
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main' && github.repository == 'saifmodan2006/FinTessera'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Verify public release
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName |
+            jq -e --arg tag "$RELEASE_TAG" '.isDraft == false and .tagName == $tag'
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: refs/tags/${{ inputs.release_tag }}
+          persist-credentials: false
+      - name: Build and smoke-test the release image
+        id: image
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$version"
+          revision=$(git rev-parse HEAD)
+          docker build --file infra/api.Dockerfile --tag "$image" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$version" \
+            --label "org.opencontainers.image.revision=$revision" .
+          docker run --rm --network none --entrypoint python "$image" -c \
+            'from importlib.metadata import version; import sys; assert version("fintessera") == sys.argv[1]' "$version"
+          docker run --rm --network none --read-only --tmpfs /tmp:uid=10001 \
+            --mount "type=bind,source=$PWD/scripts/smoke_distribution.py,target=/smoke.py,readonly" \
+            --mount "type=bind,source=$PWD/skills,target=/skills,readonly" \
+            --entrypoint python "$image" /smoke.py --skills /skills
+          echo "ref=$image" >> "$GITHUB_OUTPUT"
+      - name: Push release image
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          export DOCKER_CONFIG=$(mktemp -d)
+          trap 'docker logout ghcr.io >/dev/null 2>&1' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "The version tag already exists. Verify the existing image digest before republishing." >&2
+            exit 1
+          fi
+          docker push "$IMAGE"
