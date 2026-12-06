@@ -30,20 +30,26 @@ def server():
     legacy = os.environ.get("FINTESSERA_DISABLE_LEGACY_CREDENTIALS") != "1"
     with sessions() as db:
         principal = authenticate(db, token, legacy=legacy, api_only=True)
-        tenant = principal.tenant
-    mcp = FastMCP("FinTessera")
-    read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 
     @contextmanager
     def read():
         with sessions() as db:
-            authenticate(db, token, legacy=legacy, api_only=True)
-            yield db
+            actor = authenticate(db, token, legacy=legacy, api_only=True)
+            yield db, actor.tenant
+
+    draft = (sessions, token, legacy) if (
+        os.environ.get("FINTESSERA_MCP_ALLOW_DRAFTS") == "1" and isinstance(principal, access.Principal)
+        and principal.scope == "journal:draft" and principal.role == "preparer") else None
+    return tools_for(FastMCP("FinTessera"), read, draft=draft)
+
+
+def tools_for(mcp, read, *, draft=None):
+    read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def list_companies() -> list[Company]:
         """List the company this credential can access."""
-        with read() as db:
+        with read() as (db, tenant):
             workspace = db.get(Workspace, tenant)
             return [{"id": workspace.id, "name": workspace.name, "currency": workspace.currency,
                      "synthetic": workspace.synthetic}]
@@ -73,61 +79,61 @@ def server():
     @mcp.tool(annotations=read_only, structured_output=True)
     def run_accounting_check(name: str) -> dict[str, Any]:
         """Run one catalogued check on this tenant and return its findings."""
-        with read() as db:
+        with read() as (db, tenant):
             return agents.run_for_workspace(db, tenant, name)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_report_evidence(through: date | None = None) -> dict[str, Any]:
         """Return report balances and a bounded set of contributing journal lines."""
-        with read() as db:
+        with read() as (db, tenant):
             return report_sources(db, tenant, through)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_chart_of_accounts() -> list[ChartAccount]:
         """Read account codes and classification."""
-        with read() as db:
+        with read() as (db, tenant):
             return [{"code": item.code, "name": item.name, "kind": item.kind} for item in chart(db, tenant)]
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_ledger(journal_id: UUID) -> PostedEntry:
         """Read a posted journal and its persisted lines by UUID."""
-        with read() as db:
+        with read() as (db, tenant):
             return readback(db, tenant, str(journal_id))
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_trial_balance(through: date | None = None) -> TrialBalance:
         """Read the balanced trial balance and statement totals in INR minor units."""
-        with read() as db:
+        with read() as (db, tenant):
             return report(db, tenant, through)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def simulate_transaction(proposal: Proposal) -> Simulation:
         """Validate and simulate an INR journal without writing any records."""
-        with read() as db:
+        with read() as (db, tenant):
             return simulate(db, tenant, proposal)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def verify_posted_voucher(journal_id: UUID) -> Verification:
         """Compare a persisted journal with its approved proposal and source evidence."""
-        with read() as db:
+        with read() as (db, tenant):
             return verification(db, tenant, str(journal_id))
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def list_posted_invoices(through: date | None = None) -> list[dict[str, Any]]:
         """List posted invoice balances and applied payments visible to this workspace."""
-        with read() as db:
+        with read() as (db, tenant):
             return invoice_balances(db, tenant, through)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_invoice_aging(direction: InvoiceDirection, as_of: date) -> AgingReport:
         """Report payable or receivable aging in INR minor units as of an explicit date."""
-        with read() as db:
+        with read() as (db, tenant):
             return aging(db, tenant, direction, as_of)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def reconcile_counterparty_statement(statement: Statement) -> StatementReport:
         """Compare a supplier or customer open-item statement in INR at its reporting date."""
-        with read() as db:
+        with read() as (db, tenant):
             return reconcile(db, tenant, statement)
 
     @mcp.tool(annotations=read_only, structured_output=True)
@@ -139,19 +145,19 @@ def server():
     @mcp.tool(annotations=read_only, structured_output=True)
     def list_exceptions() -> list[dict[str, str]]:
         """Read open document, bank and approval items."""
-        with read() as db:
+        with read() as (db, tenant):
             return inbox(db, tenant)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_evidence_graph(journal_id: UUID) -> dict[str, Any]:
         """Trace a journal to approvals, invoice allocations and reconciliation records."""
-        with read() as db:
+        with read() as (db, tenant):
             return trace(db, tenant, str(journal_id))
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def list_workflow_runs() -> list[dict[str, Any]]:
         """Read versioned workflow checkpoints and outputs."""
-        with read() as db:
+        with read() as (db, tenant):
             return workflow_runs(db, tenant)
 
     @mcp.tool(annotations=read_only, structured_output=True)
@@ -163,17 +169,17 @@ def server():
     @mcp.tool(annotations=read_only, structured_output=True)
     def quote_foreign_amount(quote: fx.Quote) -> dict[str, Any]:
         """Convert a supported currency to INR using the tenant's exact dated rate."""
-        with read() as db:
+        with read() as (db, tenant):
             return fx.convert(db, tenant, quote)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def list_workflow_schedules() -> list[dict[str, Any]]:
         """Read recurring schedules owned by the authenticated workspace."""
-        with read() as db:
+        with read() as (db, tenant):
             return scheduler.list_schedules(db, tenant)
 
-    if (os.environ.get("FINTESSERA_MCP_ALLOW_DRAFTS") == "1" and isinstance(principal, access.Principal)
-            and principal.scope == "journal:draft" and principal.role == "preparer"):
+    if draft is not None:
+        sessions, token, legacy = draft
         @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
                                                openWorldHint=False), structured_output=True)
         def prepare_journal_draft(draft: Draft) -> dict[str, Any]:
@@ -182,7 +188,7 @@ def server():
                 actor = authenticate(db, token, legacy=legacy, api_only=True)
                 if not isinstance(actor, access.Principal) or actor.scope != "journal:draft":
                     raise ledger.LedgerError("The credential does not allow journal drafting", 403)
-                preview = ledger.simulate(db, tenant, draft.proposal)
+                preview = ledger.simulate(db, actor.tenant, draft.proposal)
                 proposal = ledger.prepare(db, actor, f"manual:{draft.reference.casefold()}", draft.proposal,
                                           {"kind": "manual", "reference": draft.reference, "channel": "mcp"})
                 return {"id": proposal.id, "digest": proposal.digest, "status": proposal.status, "preview": preview}

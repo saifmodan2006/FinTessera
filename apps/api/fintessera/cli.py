@@ -59,6 +59,8 @@ def main():
     erp_readback = commands.add_parser("erpnext-verify-invoice", help="Read a submitted ERPNext invoice by exact external ID")
     erp_readback.add_argument("external_id")
     commands.add_parser("mcp", help="Start the read-only MCP server over stdio")
+    mcp_http = commands.add_parser("mcp-http", help="Start read-only Streamable HTTP on loopback")
+    mcp_http.add_argument("--port", type=int, choices=range(1024, 65536), metavar="1024–65535", default=8089)
     mcp_config = commands.add_parser("mcp-config", help="Print a synthetic-demo client configuration")
     mcp_config.add_argument("client", choices=client_config.CLIENTS)
     mcp_config.add_argument("--database", type=Path, default=Path("fintessera.db"))
@@ -138,6 +140,11 @@ def main():
         if args.command == "mcp":
             from .gateway import main as run_gateway
             run_gateway()
+            return
+        if args.command == "mcp-http":
+            from .http_gateway import http_app
+
+            uvicorn.run(http_app(args.port), host="127.0.0.1", port=args.port, proxy_headers=False)
             return
         if args.command == "mcp-config":
             print(client_config.render(args.client, args.database, args.executable))
