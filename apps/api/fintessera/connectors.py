@@ -30,7 +30,7 @@ def capabilities():
     return [
         {"id": "local", "capabilities": ["journal_read", "approved_post", "readback"],
          "verification": "local integration tested"},
-        {"id": "bank-csv", "capabilities": ["csv_import", "ofx_import", "exact_match", "group_match"],
+        {"id": "bank-csv", "capabilities": ["csv_import", "ofx_import", "xlsx_import", "exact_match", "group_match"],
          "verification": "fixture tested"},
         {"id": "tallyprime-xml", "capabilities": ["local_ledger_master_export_read"],
          "verification": "XML export contract fixtures only"},

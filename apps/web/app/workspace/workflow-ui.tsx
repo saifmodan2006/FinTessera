@@ -95,6 +95,10 @@ export function RunReview({ run, api, identity, close, refresh }: {
     <section className="panel review-panel"><div className="panel-heading"><h2>Proposed journal</h2><span>{item.proposal.currency}</span></div>
       <JournalLines lines={item.proposal.lines} />
       {item.evidence.kind === "invoice" && <details><summary>Extracted invoice fields</summary><pre>{JSON.stringify(item.evidence.fields, null, 2)}</pre></details>}
+      {item.evidence.fx && typeof item.evidence.fx === "object" ? <details open>
+        <summary>Foreign currency and booked INR evidence</summary>
+        <pre>{JSON.stringify(item.evidence.fx, null, 2)}</pre>
+      </details> : null}
       <p className="digest">Preview fingerprint <code>{item.digest}</code></p>
       <div className="actions">
         {!retired && <button className="button" disabled={busy}
@@ -158,7 +162,8 @@ export function Reconciliation({ api, identity, version, refresh }: Inputs) {
     if (!(file instanceof File) || !file.size) return;
     void action(async () => {
       const result = await api<{inserted: number; duplicates: number}>("/bank/import", {
-        method: "POST", headers: { "Content-Type": file.name.toLowerCase().endsWith(".ofx") ? "application/x-ofx" : "text/csv" }, body: file
+        method: "POST", headers: { "Content-Type": file.name.toLowerCase().endsWith(".xlsx") ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        : file.name.toLowerCase().endsWith(".ofx") ? "application/x-ofx" : "text/csv" }, body: file
       });
       form.reset();
       return `${result.inserted} imported · ${result.duplicates} duplicates`;
@@ -167,7 +172,7 @@ export function Reconciliation({ api, identity, version, refresh }: Inputs) {
 
   return <>
     {identity.role === "preparer" && <form className="toolstrip" onSubmit={upload}>
-      <label>Bank statement CSV or OFX<input name="statement" type="file" accept=".csv,.ofx,text/csv,application/x-ofx" required /></label>
+      <label>Bank statement CSV, XLSX or OFX<input name="statement" type="file" accept=".csv,.xlsx,.ofx,text/csv,application/x-ofx" required /></label>
       <button className="button" disabled={busy}>Import statement</button>
     </form>}
     {error && <p className="notice error" role="alert">{error}</p>}

@@ -6,7 +6,7 @@ export default function Home() {
   return <main className="landing">
     <header className="site-header">
       <Link className="brand" href="/"><Image src="/mark.svg" alt="" width={36} height={36} /> FinTessera</Link>
-      <nav aria-label="Product"><Link href="#workflow">How it works</Link><Link href="/workspace">Workspace</Link></nav>
+      <nav aria-label="Product"><Link href="#workflow">How it works</Link><Link href="/docs">Documentation</Link><Link href="/workspace">Workspace</Link></nav>
     </header>
     <section className="hero">
       <div>

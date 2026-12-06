@@ -65,7 +65,32 @@ def close_readiness(db, tenant):
             "escalate": not trial["balanced"] or bool(items)}
 
 
+def review_intake(db, tenant):
+    from sqlalchemy import select
+    from .intake import DocumentReview
+
+    rows = db.scalars(select(DocumentReview).where(DocumentReview.tenant == tenant,
+        DocumentReview.prepared_run.is_(None)).order_by(DocumentReview.created.desc()).limit(50))
+    issues = []
+    for row in rows:
+        fields = row.extraction["fields"]
+        observed = {key: fields[key]["confidence"] for key in ("booked", "number", "currency", "total")
+                    if fields[key]["confidence"] != "label_match"}
+        issues.append({"document_id": row.id, "fields_to_check": observed, "notes": row.extraction["notes"]})
+    return {"items": issues, "scanned_limit": 50, "escalate": bool(issues)}
+
+
+def review_workflow_recovery(db, tenant):
+    from .workflows import runs
+
+    items = [{"execution": row["id"], "workflow": row["slug"], "next_checkpoint": row["checkpoint"],
+              "state": row["status"]} for row in runs(db, tenant) if row["status"] in ("failed", "awaiting_review")]
+    return {"items": items, "scanned_limit": 80, "escalate": bool(items)}
+
+
 AGENTS = {
+    "invoice-intake": Agent("Review unresolved document extraction evidence", "document_review_queue", review_intake),
+    "workflow-recovery": Agent("Inspect failed or human-blocked workflows", "workflow_recovery", review_workflow_recovery),
     "bank-reconciliation": Agent("Review unmatched bank rows and exact suggestions", "bank_rows", review_cash),
     "accounts-payable": Agent("Inspect outstanding posted supplier invoices", "invoice_balances", outgoing),
     "accounts-receivable": Agent("Inspect outstanding posted customer invoices", "invoice_balances", incoming),

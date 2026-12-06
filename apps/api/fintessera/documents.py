@@ -83,6 +83,23 @@ def import_csv(db, actor, raw):
     return persist_bank_rows(db, actor, raw, rows, lock_workspace(db, actor.tenant))
 
 
+def import_xlsx(db, actor, raw, media):
+    from .intake import run_worker
+
+    require(actor, "preparer")
+    parsed = run_worker(raw, media)["bank_rows"]
+    rows = []
+    try:
+        for reference, booked, amount, memo in parsed:
+            day = date.fromisoformat(booked)
+            if day.isoformat() != booked or len(memo) > 160:
+                raise ValueError
+            rows.append((REFERENCE.validate_python(reference).casefold(), day, to_minor(amount), memo))
+    except (TypeError, ValueError):
+        raise LedgerError("The workbook contains invalid bank records") from None
+    return persist_bank_rows(db, actor, raw, rows, lock_workspace(db, actor.tenant))
+
+
 def persist_bank_rows(db, actor, raw, rows, revision):
     file_hash = sha256(raw).hexdigest()
     inserted, duplicates = 0, 0

@@ -34,6 +34,8 @@ export class FinTessera {
   invoices() { return this.#request("/invoices"); }
   exceptions() { return this.#request("/exceptions"); }
   workflowRuns() { return this.#request("/workflow-runs"); }
+  workflowSchedules() { return this.#request("/workflow-schedules"); }
+  quoteForeign(quote) { return this.#request("/fx/quote", quote); }
   evidence(journalId) { return this.#request("/journals/" + encodeURIComponent(journalId) + "/evidence-graph"); }
   simulate(proposal) { return this.#request("/simulate", proposal); }
   verify(journalId) { return this.#request(`/journals/${encodeURIComponent(journalId)}/verification`); }

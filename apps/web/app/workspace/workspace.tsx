@@ -7,7 +7,9 @@ import type { FormEvent, ReactNode } from "react";
 import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronRight, CircleHelp, FileText,
   GitCompareArrows, LayoutGrid, ListChecks, LogOut, ShieldCheck, Upload, Wallet, Workflow, Cable, Receipt, Menu } from "lucide-react";
 import type { Api, Bank, Event, Journal, Overview, Run, Totals, WorkspaceIdentity } from "./types";
-import { money } from "./types";
+import { json, money } from "./types";
+import { CommandMenu } from "./command-menu";
+import { ForeignInvoices } from "./foreign-invoices";
 import { ExceptionInbox } from "./exception-inbox";
 import { WorkflowBuilder } from "./workflow-builder";
 import { Invoices } from "./invoices";
@@ -16,7 +18,7 @@ import { Agents, Integrations } from "./developer-ui";
 import { Documents, Reconciliation, RunReview } from "./workflow-ui";
 
 const NAV = [
-  { name: "Overview", icon: LayoutGrid }, { name: "Documents", icon: FileText }, { name: "Invoices", icon: Wallet },
+  { name: "Overview", icon: LayoutGrid }, { name: "Documents", icon: FileText }, { name: "Invoices", icon: Wallet }, { name: "Foreign invoices", icon: Receipt },
   { name: "Bank reconciliation", icon: GitCompareArrows }, { name: "General ledger", icon: BookOpen },
   { name: "GST reconciliation", icon: Receipt }, { name: "Reports", icon: Activity }, { name: "Approvals", icon: ListChecks }, { name: "Exceptions", icon: Activity },
   { name: "Evidence", icon: ShieldCheck }, { name: "Agents", icon: CircleHelp }, { name: "Workflows", icon: Workflow }, { name: "Integrations", icon: Cable },
@@ -24,11 +26,12 @@ const NAV = [
 type View = typeof NAV[number]["name"];
 const key = (name: View) => name.toLowerCase().replaceAll(" ", "-");
 const demoReader = "paper-and-ink";
+const managed = "managed-session";
 
 function requestFor(token: string): Api {
   return async <T,>(path: string, options?: RequestInit) => {
     const headers = new Headers(options?.headers);
-    headers.set("Authorization", `Bearer ${token}`);
+    if (token && token !== managed) headers.set("Authorization", `Bearer ${token}`);
     const response = await fetch(`/api/books${path}`, { ...options, headers, cache: "no-store" });
     if (!response.ok) {
       const problem = await response.json().catch(() => ({}));
@@ -42,6 +45,16 @@ export default function Workspace({ demo }: { demo: boolean }) {
   const [token, setToken] = useState(demo ? demoReader : "");
   const [identity, setIdentity] = useState<WorkspaceIdentity>();
   const [error, setError] = useState("");
+  const [signing, setSigning] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    if (!demo) requestFor(managed)<WorkspaceIdentity>("/workspace")
+      .then(value => { if (live) { setIdentity(value); setToken(managed); } })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [demo]);
+
   useEffect(() => {
     let live = true;
     if (token) requestFor(token)<WorkspaceIdentity>("/workspace")
@@ -51,7 +64,33 @@ export default function Workspace({ demo }: { demo: boolean }) {
   }, [token]);
 
   if (token && identity) return <Books key={token} token={token} identity={identity}
-    onExit={() => { setIdentity(undefined); setToken(""); }} />;
+    onExit={() => {
+      if (token === managed) {
+        void requestFor(managed)("/auth/logout", {method:"POST"})
+          .then(() => { setIdentity(undefined); setToken(""); })
+          .catch(err => setError(err.message));
+      } else {
+        setIdentity(undefined);
+        setToken("");
+      }
+    }} authError={error} />;
+  async function enterManaged(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    setSigning(true);
+    setError("");
+    try {
+      const api = requestFor(managed);
+      await api("/auth/login", json(fields));
+      const user = await api<WorkspaceIdentity>("/workspace");
+      setIdentity(user);
+      setToken(managed);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSigning(false);
+    }
+  }
   function enter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const field = new FormData(event.currentTarget).get("credential");
@@ -66,6 +105,15 @@ export default function Workspace({ demo }: { demo: boolean }) {
     <section className="login-panel">
       <p className="eyebrow">Accounting workspace</p>
       <h1>Access your books</h1>
+      <form onSubmit={enterManaged}>
+        <label htmlFor="member-workspace">Workspace ID</label>
+        <input id="member-workspace" name="workspace" required maxLength={40} autoComplete="off" />
+        <label htmlFor="member-username">Username</label>
+        <input id="member-username" name="username" required maxLength={64} autoComplete="username" />
+        <label htmlFor="member-password">Password</label>
+        <input id="member-password" name="password" type="password" required maxLength={128} autoComplete="current-password" />
+        <button className="button primary" disabled={signing || !!token}>{signing ? "Signing in…" : "Sign in"}</button>
+      </form>
       <form onSubmit={enter}>
         <label htmlFor="credential">Workspace credential</label>
         <input id="credential" name="credential" type="password" required autoComplete="off" />
@@ -77,7 +125,7 @@ export default function Workspace({ demo }: { demo: boolean }) {
   </main>;
 }
 
-function Books({ token, identity, onExit }: { token: string; identity: WorkspaceIdentity; onExit: () => void }) {
+function Books({ token, identity, onExit, authError }: { token: string; identity: WorkspaceIdentity; onExit: () => void; authError: string }) {
   const [view, setView] = useState<View>("Overview");
   const [navOpen, setNavOpen] = useState(false);
   const [run, setRun] = useState<Run>();
@@ -123,8 +171,12 @@ function Books({ token, identity, onExit }: { token: string; identity: Workspace
     </aside>
     <main className="workspace-main" id="main-content" tabIndex={-1}>
       <div className="topbar"><span>Workspace <ChevronRight size={14} aria-hidden /> <strong>{view}</strong></span>
-        <span className="pill">{identity.role}</span></div>
+        <div className="top-controls"><CommandMenu views={NAV.map(item => item.name)} go={name => {
+          const selected = NAV.find(item => item.name === name);
+          if (selected) { go(selected.name); location.hash = key(selected.name); }
+        }} /><span className="pill">{identity.role}</span></div></div>
       <div className="content">
+        {authError && <p role="alert" className="notice error">{authError}</p>}
         {run ? <RunReview key={run.id} run={run} api={api} identity={identity} close={() => { setRun(undefined); refresh(); }} refresh={refresh} /> :
           <>
             <div className="page-heading">
@@ -132,6 +184,7 @@ function Books({ token, identity, onExit }: { token: string; identity: Workspace
               {view === "Overview" && <a className="button primary" href="#documents" onClick={() => go("Documents")}><Upload size={17} aria-hidden /> Upload invoice</a>}
             </div>
             {view === "Overview" && <Dashboard api={api} version={version} />}
+            {view === "Foreign invoices" && <ForeignInvoices api={api} identity={identity} review={review} />}
             {view === "Invoices" && <Invoices api={api} identity={identity} version={version} review={review} />}
             {view === "Documents" && <Documents api={api} identity={identity} version={version} refresh={refresh} review={review} />}
             {view === "Bank reconciliation" && <Reconciliation api={api} identity={identity} version={version} refresh={refresh} />}
@@ -156,6 +209,7 @@ function Books({ token, identity, onExit }: { token: string; identity: Workspace
 
 const descriptions: Record<View, string> = {
   Overview: "Balances, exceptions, and recent accounting activity.",
+  "Foreign invoices": "Quote an invoice using an exact dated rate, then prepare the INR journal.",
   Invoices: "Review posted payables, receivables, and payment allocations.",
   Documents: "Upload an invoice and prepare a balanced journal for review.",
   "Bank reconciliation": "Compare bank statement movements with posted cash entries.",

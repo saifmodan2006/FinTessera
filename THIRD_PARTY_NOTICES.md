@@ -17,3 +17,5 @@ The project installs these direct dependencies independently. Package metadata a
 Docker images inherit operating-system and runtime licenses from their pinned base images. Existing development guides under .agents/skills retain their upstream terms. The project-specific guides are the directories named fintessera-*.
 
 The document container also installs Tesseract (Apache-2.0), the English Tesseract training data, Poppler utilities (GPL-licensed), and Liberation fonts (SIL Open Font License). These components run as separate processes or data packages and retain their distributor-provided licenses.
+
+The spreadsheet reader uses openpyxl and et_xmlfile (MIT), and defusedxml (Python Software Foundation License). See the package metadata and distributions for the applicable licenses.

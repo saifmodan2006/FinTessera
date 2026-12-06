@@ -12,6 +12,26 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+  parser:
+    build:
+      context: .
+      dockerfile: infra/api.Dockerfile
+    command: ["python", "-m", "fintessera.parser_service"]
+    network_mode: none
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    mem_limit: 768m
+    pids_limit: 32
+    volumes:
+      - parser-socket:/parser
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; c=httpx.Client(transport=httpx.HTTPTransport(uds='/parser/worker.sock')); c.get('http://parser/health').raise_for_status()"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
   api:
     build:
       context: .
@@ -19,9 +39,15 @@ services:
     environment:
       FINTESSERA_DEMO: "1"
       FINTESSERA_DATABASE_URL: postgresql+psycopg://fintessera:local-demo-only@db:5432/fintessera
+      FINTESSERA_PARSER_SOCKET: /parser/worker.sock
+      FINTESSERA_REQUIRE_ISOLATED_PARSER: "1"
     depends_on:
       db:
         condition: service_healthy
+      parser:
+        condition: service_healthy
+    volumes:
+      - parser-socket:/parser:ro
     ports:
       - "127.0.0.1:${FINTESSERA_API_PORT:-8088}:8000"
     healthcheck:
@@ -29,12 +55,25 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+  scheduler:
+    build:
+      context: .
+      dockerfile: infra/api.Dockerfile
+    command: ["python", "-m", "fintessera.scheduler"]
+    restart: unless-stopped
+    environment:
+      FINTESSERA_DEMO: "1"
+      FINTESSERA_DATABASE_URL: postgresql+psycopg://fintessera:local-demo-only@db:5432/fintessera
+    depends_on:
+      api:
+        condition: service_healthy
   web:
     build:
       context: .
       dockerfile: infra/web.Dockerfile
     environment:
       FINTESSERA_API_URL: http://api:8000
+      FINTESSERA_WEB_ORIGIN: "http://127.0.0.1:${FINTESSERA_WEB_PORT:-3017}"
     depends_on:
       api:
         condition: service_healthy
@@ -47,3 +86,4 @@ services:
       retries: 20
 volumes:
   books:
+  parser-socket:

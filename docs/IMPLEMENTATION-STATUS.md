@@ -34,3 +34,10 @@
 - The Python wheel seeded a fresh SQLite workspace, validated eight skills and installed a selected playbook. A clean npm tarball install read actual local synthetic invoice balances. The GitHub Action script verified a posted journal against the running API.
 - npm audit and pip audit reported no known vulnerabilities in their scanned dependency sets. See the [expanded security review](SECURITY-0.2.md) for residual risk.
 - Four Playwright tests passed against the packaged app. Axe reported no violations on the audited landing, overview, intake review and workflow screens. Desktop, tablet and mobile screenshots are under [screenshots/0.2](screenshots/0.2).
+## 0.3 developer preview checkpoints
+
+- Independently reproduced 5185c9d before source changes. The baseline passed 43 Python tests, four Playwright tests, three SDK tests, 61 benchmark cases and the original expanded PostgreSQL acceptance run.
+- The developer-preview suite passed 53 Python tests, including scoped session expiry and revocation, MCP draft validation, actual spreadsheet parsing, FX precision and concurrent scheduling. The existing Starlette dependency deprecation was reported.
+- The isolated PostgreSQL acceptance run passed the previous workflow suite, plus same-origin cookie handling, separate memberships, offline parser checks, spreadsheet imports, a scheduled branch across restart and foreign invoice posting. Its restore rehearsal matched 16 journal lines, two workflow runs and one document review. Debits and credits both totaled ₹66,318.87.
+- FinTessera Bench passed 70 of 70 synthetic cases. API sample latency was 19.09 ms median and 45.14 ms p95. Five held-out FX cases use independently specified paise results under fixtures/evaluation.
+- npm and pip advisory scans reported no known dependency vulnerabilities. Browser, release, and publication scope are recorded in [Release 0.3](RELEASE-0.3.md) and [Security 0.3](SECURITY-0.3.md).

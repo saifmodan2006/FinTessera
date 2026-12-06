@@ -155,3 +155,32 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   expect(workflowAudit.violations).toEqual([]);
   await page.screenshot({path:testInfo.outputPath("workflow-checkpoints.png"), fullPage:true});
 });
+
+test("finds foreign invoice tools from the keyboard and previews an exact dated quote", async ({page}, testInfo) => {
+  await demo(page);
+  await page.keyboard.press("Control+k");
+  const menu = page.getByRole("dialog", {name:"Find a workspace page"});
+  await expect(menu).toBeVisible();
+  await menu.getByLabel("Page name").fill("foreign");
+  await menu.getByLabel("Page name").press("Enter");
+  await expect(page.getByRole("heading", {name:"Foreign invoices", exact:true})).toBeVisible();
+  await page.getByRole("button", {name:"Sign out"}).click();
+  await expect(page.getByLabel("Workspace ID")).toBeVisible();
+  await page.getByLabel("Workspace credential").fill("second-pair-of-eyes");
+  await page.getByRole("button", {name:"Open workspace"}).click();
+  await page.getByRole("link", {name:"Foreign invoices", exact:true}).click();
+  await page.getByLabel("Rate date").fill("2026-07-22");
+  await page.getByLabel("Foreign currency", {exact:true}).selectOption("USD");
+  await page.getByLabel("INR per foreign unit").fill("84.005");
+  await page.getByLabel("Rate source").fill("Synthetic browser rate");
+  await page.getByRole("button", {name:"Save rate"}).click();
+  await expect(page.getByRole("status")).toContainText("dated exchange rate");
+  await page.getByLabel("Invoice date", {exact:true}).fill("2026-07-22");
+  await page.getByLabel("Invoice currency").selectOption("USD");
+  await page.getByLabel("Foreign invoice total").fill("123.45");
+  await page.getByRole("button", {name:"Calculate INR equivalent"}).click();
+  await expect(page.getByRole("status")).toContainText("₹10,370.42");
+  const audit = await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]).analyze();
+  expect(audit.violations).toEqual([]);
+  await page.screenshot({path:testInfo.outputPath("foreign-invoice-quote.png"),fullPage:true});
+});

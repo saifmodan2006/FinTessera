@@ -1,0 +1,7 @@
+[
+  {"currency":"USD","booked":"2026-08-03","rate":"83.015","amount":"1.00","expected_minor":8302},
+  {"currency":"EUR","booked":"2026-08-04","rate":"90.001","amount":"2.50","expected_minor":22500},
+  {"currency":"GBP","booked":"2026-08-05","rate":"100.10","amount":"5.01","expected_minor":50150},
+  {"currency":"JPY","booked":"2026-08-06","rate":"0.5125","amount":"151","expected_minor":7739},
+  {"currency":"BHD","booked":"2026-08-07","rate":"220.004","amount":"0.125","expected_minor":2750}
+]

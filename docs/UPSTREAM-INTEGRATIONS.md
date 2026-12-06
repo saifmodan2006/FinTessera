@@ -24,3 +24,13 @@ ERPNext was selected for a read-only fixture contract using the official Frappe 
 - Add an offline TallyPrime ledger export reader. TallyPrime packaging and live authentication remain with the operator. Keep ERPNext on its existing Frappe REST adapter. [TallyPrime export guide](https://help.tallysolutions.com/export-data-in-tally/) · [Frappe REST API](https://docs.frappe.io/framework/user/en/api/rest)
 - Use the documented signed amounts and account-bound record IDs for OFX 2.x banking XML. [FDX OFX specification](https://financialdataexchange.org/wp-content/uploads/2025/12/OFX-Banking-Specification-v2.3.pdf)
 - Persist short ordered workflows in the existing database. Temporal remains a candidate for scheduled or distributed orchestration. [Temporal source](https://github.com/temporalio/temporal)
+## Developer preview decisions
+
+| Upstream | Adopted capability or comparison | Release boundary |
+| --- | --- | --- |
+| [Openpyxl](https://pypi.org/project/openpyxl/) and [defusedxml](https://pypi.org/project/defusedxml/) | Pinned workbook parser and hardened XML dependency | Supported bank statement layout only; parser loads no formulas or external workbook links |
+| [Temporal scheduling](https://github.com/temporalio/temporal/blob/main/docs/architecture/schedules.md) | Compared catch-up and overlap behavior | Local PostgreSQL scheduler coalesces missed intervals; no distributed workflow runtime |
+| [Official MCP SDK](https://github.com/modelcontextprotocol/python-sdk) | Structured protocol implementation and stdio integration tests | Optional draft scope only; external publication and supported client tests remain open |
+| [ComplyEaze Bridge](https://github.com/ComplyEaze/bridge) | Compared local Tally workflow and authorization boundaries | FinTessera reads offline XML file fixtures; no bridge source or voucher writer was adopted |
+| [Frappe REST authentication](https://docs.frappe.io/framework-git/rest-api/authentication) | Existing ERPNext authorization contract | Verified via fixture transport; authorized sandbox remains open |
+| [Gitleaks](https://github.com/gitleaks/gitleaks) | Pinned offline history scan before packaging | A clean scan checks known secret patterns and is not a provenance or data review |

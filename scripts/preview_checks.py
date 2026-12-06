@@ -1,0 +1,143 @@
+"""Developer-preview integration checks for the disposable golden Compose project."""
+
+from http.cookiejar import CookieJar
+from io import BytesIO
+import json
+import time
+from urllib.error import HTTPError
+from urllib.request import build_opener, HTTPCookieProcessor, Request
+
+from golden import APPROVER, OTHER, PREP, READER, ROOT, request
+
+
+MEMBER_FIXTURE = """
+from argparse import Namespace
+from datetime import date
+from secrets import token_urlsafe
+import json
+from fintessera.access import AccountInput, administer
+from fintessera.cli import provision
+from fintessera.db import database
+_, sessions = database()
+password = token_urlsafe(24)
+with sessions.begin() as db:
+    workspace = provision(db, Namespace(name="Isolated acceptance fixture", start=date(2026, 4, 1),
+                          end=date(2027, 3, 31), managed=True))["workspace"]
+    administer(db, workspace, "acceptance-check", operation="enroll", role="reviewer",
+               account=AccountInput(username="acceptance-check", password=password))
+print(json.dumps({"workspace": workspace, "username": "acceptance-check", "password": password}))
+"""
+
+
+def session_checks(web, compose):
+    credentials = json.loads(compose("exec", "-T", "api", "python", "-c", MEMBER_FIXTURE, capture=True))
+    cookies = CookieJar()
+    browser = build_opener(HTTPCookieProcessor(cookies))
+
+    def call(path, payload=None, origin=None, expected=200):
+        headers = {"Content-Type": "application/json"}
+        if origin is not None:
+            headers["Origin"] = origin
+        req = Request(web + "/api/books" + path, headers=headers,
+                      data=json.dumps(payload).encode() if payload is not None else None)
+        try:
+            result = browser.open(req, timeout=15)
+        except HTTPError as exc:
+            result = exc
+        with result:
+            data = json.load(result)
+            assert result.code == expected, (path, result.code, expected, data)
+            return data, result.headers
+
+    call("/auth/login", credentials, "https://foreign.invalid", expected=403)
+    result, headers = call("/auth/login", credentials, web)
+    assert result == {"signed_in": True}
+    flags = headers.get("Set-Cookie", "").lower()
+    assert "httponly" in flags and "samesite=strict" in flags
+    assert call("/workspace")[0]["id"] == credentials["workspace"]
+    assert call("/journals")[0] == []
+    call("/auth/logout", {}, "https://foreign.invalid", expected=403)
+    call("/auth/logout", {}, web)
+    call("/workspace", expected=401)
+    return {"secure_browser_transport": "HttpOnly SameSite cookie over loopback", "cross_origin_denied": True,
+            "separate_workspace_read": True, "session_revoked": True}
+
+
+def worksheet_fixture(compose):
+    # Generate an ordinary spreadsheet with a text amount and a synthetic memo.
+    workbook = """
+from io import BytesIO
+from base64 import b64encode
+from openpyxl import Workbook
+book = Workbook()
+book.active.append(("reference", "booked", "amount", "memo"))
+book.active.append(("PREVIEW-XLSX-1", "2026-07-08", "-19.25", "Synthetic stationery"))
+data = BytesIO()
+book.save(data)
+print(b64encode(data.getvalue()).decode())
+"""
+    from base64 import b64decode
+    return b64decode(compose("exec", "-T", "parser", "python", "-c", workbook, capture=True))
+
+
+def run(api, web, compose):
+    name = "preview-branch"
+    definition = {"title": "Preview scheduled branching", "nodes": [
+        {"kind": "trial_balance"}, {"kind": "branch", "balanced_next": 4, "unbalanced_next": 3},
+        {"kind": "bank_review"}, {"kind": "human_review"}, {"kind": "invoice_review"}]}
+    request(api, f"/workflows/{name}", token=PREP, payload={"expected_version": 0, "definition": definition},
+            method="PUT", status=201)
+    schedule = request(api, f"/workflows/{name}/1/schedule", token=PREP, payload={"every_seconds": 60}, status=201)
+    compose("restart", "scheduler")
+    parser = compose("exec", "-T", "parser", "python", "-c", """
+import os
+from pathlib import Path
+assert os.getuid() != 0
+assert not os.getenv('FINTESSERA_DATABASE_URL')
+assert set(Path('/sys/class/net').iterdir()) <= {Path('/sys/class/net/lo')}
+assert os.statvfs('/').f_flag & os.ST_RDONLY
+print('isolation verified')
+""", capture=True)
+    assert parser == "isolation verified"
+    access = session_checks(web, compose)
+    statement = request(api, "/bank/import", token=PREP, payload=worksheet_fixture(compose),
+                        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", status=201)
+    assert statement["inserted"] == 1
+    cash = request(api, "/bank", token=READER)
+    assert next(row for row in cash if row["reference"] == "preview-xlsx-1")["amount"] == -1925
+    request(api, "/fx/rates", token=APPROVER, status=201, payload={"booked": "2026-07-08", "currency": "USD",
+            "inr_per_unit": "84.005", "source": "Synthetic preview quote"})
+    invoice = request(api, "/fx/invoices", token=PREP, status=201, payload={"booked": "2026-07-08", "currency": "USD",
+            "amount": "123.45", "number": "PREVIEW-USD", "party": "Synthetic vendor", "direction": "purchase"})
+    original = invoice["evidence"]["fx"]
+    assert original["original_minor"] == 12345 and original["base_minor"] == 1037042
+    path = f"/runs/{invoice['id']}"
+    approval = request(api, path + "/approve", token=APPROVER, payload={"digest": invoice["digest"]})
+    posted = request(api, path + "/execute", token=APPROVER, payload={"token": approval["token"]})
+    assert posted["status"] == "verified"
+    assert sum(item["debit"] for item in posted["journal"]["lines"]) == 1037042
+    deadline = time.monotonic() + 75
+    while time.monotonic() < deadline:
+        executions = request(api, "/workflow-runs", token=READER)
+        matching = next((item for item in executions if item["slug"] == name), None)
+        if matching and matching["status"] == "awaiting_review":
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("Restarted schedule did not reach the human checkpoint")
+    assert len([item for item in executions if item["slug"] == name]) == 1
+    assert [item["kind"] for item in matching["results"]] == ["trial_balance", "branch"]
+    checkpoint_path = f"/workflow-runs/{matching['id']}/advance"
+    request(api, checkpoint_path, token=PREP, payload={"checkpoint": 3}, status=403)
+    request(api, checkpoint_path, token=OTHER, payload={"checkpoint": 3}, status=404)
+    request(api, checkpoint_path, token=APPROVER, payload={"checkpoint": 3})
+    for _ in range(15):
+        result = request(api, f"/workflow-runs/{matching['id']}", token=READER)
+        if result["status"] == "completed":
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("Scheduled workflow did not resume after separate review")
+    request(api, f"/workflow-schedules/{schedule['id']}/disable", token=PREP, payload=b"")
+    return {"document_worker": parser, "session": access, "workbook": statement, "foreign_invoice": original,
+            "scheduled_workflow": result}

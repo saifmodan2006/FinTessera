@@ -190,3 +190,16 @@ button,a { touch-action:manipulation; }
 .workflow-steps .actions,.execution-list .actions { margin-top:6px; }
 .execution-list { list-style:none; padding:0 20px 10px; }
 .execution-list details { padding-block:7px; }
+.top-controls { display:flex; align-items:center; gap:9px; }
+.command-button { min-height:34px; padding:3px 9px; white-space:nowrap; }
+.command-menu { width:min(530px,calc(100% - 26px)); max-height:80vh; border:1px solid var(--line); border-radius:8px; color:var(--ink); }
+.command-menu::backdrop { background:#14272388; }
+.command-menu label { padding-inline:16px; }
+.command-menu ul { list-style:none; padding:0 16px; }
+.command-menu li { border-bottom:1px solid var(--line); }
+.command-menu li button { width:100%; }
+.public-docs { max-width:760px; padding:36px 24px; margin:auto; }
+.public-docs nav { margin-bottom:36px; }
+.public-docs pre { padding:16px; background:white; border:1px solid var(--line); overflow:auto; }
+@media(max-width:560px) { .command-button span { display:none; }
+  .topbar > span:first-child { min-width:0; flex-wrap:wrap; } }

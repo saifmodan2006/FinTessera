@@ -4,7 +4,7 @@ from time import time
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from sqlalchemy import BigInteger, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -45,13 +45,30 @@ class Simulation(Input):
     proposal: Proposal
 
 
-Node = Annotated[Report | Simulation, Field(discriminator="kind")]
+class Branch(Input):
+    kind: Literal["branch"]
+    balanced_next: Annotated[int, Field(strict=True, ge=2, le=13)]
+    unbalanced_next: Annotated[int, Field(strict=True, ge=2, le=13)]
+
+
+Node = Annotated[Report | Simulation | Branch, Field(discriminator="kind")]
 
 
 class Workflow(Input):
     title: Annotated[str, Field(min_length=1, max_length=100)]
     nodes: Annotated[list[Node], Field(min_length=1, max_length=12)]
 
+
+    @model_validator(mode="after")
+    def branch_targets(self):
+        for position, node in enumerate(self.nodes, 1):
+            if node.kind == "branch":
+                if not any(step.kind == "trial_balance" for step in self.nodes[:position - 1]):
+                    raise ValueError("A branch requires a prior trial-balance step")
+                if not all(position < target <= len(self.nodes) + 1 for target in
+                           (node.balanced_next, node.unbalanced_next)):
+                    raise ValueError("Branch targets must be forward steps or the end of the workflow")
+        return self
 
 class SaveWorkflow(Input):
     expected_version: Annotated[int, Field(strict=True, ge=0)]
@@ -131,6 +148,7 @@ def advance(db, actor, run_id, checkpoint):
     definition = db.get(WorkflowVersion, (actor.tenant, run.slug, run.version)).definition
     nodes = Workflow.model_validate(definition).nodes
     node = nodes[checkpoint]
+    next_step = checkpoint + 1
     if node.kind == "human_review":
         ledger.require(actor, "approver")
         if actor.name == run.owner:
@@ -140,9 +158,18 @@ def advance(db, actor, run_id, checkpoint):
         ledger.require(actor, "preparer")
         if actor.name != run.owner:
             raise ledger.LedgerError("Only the workflow starter can advance this checkpoint", 403)
-        result = evaluate(db, actor.tenant, node)
+        if isinstance(node, Branch):
+            prior = next((item["result"]["balanced"] for item in reversed(run.results)
+                          if item["kind"] == "trial_balance"), None)
+            if prior is None:
+                raise ledger.LedgerError("No trial-balance result is available for this branch", 409)
+            target = node.balanced_next if prior else node.unbalanced_next
+            next_step = target - 1
+            result = {"balanced": prior, "next_step": target}
+        else:
+            result = evaluate(db, actor.tenant, node)
     run.results = [*run.results, {"checkpoint": checkpoint, "kind": node.kind, "actor": actor.name, "result": result}]
-    run.checkpoint += 1
+    run.checkpoint = next_step
     if run.checkpoint == len(nodes):
         run.status = "completed"
     else:

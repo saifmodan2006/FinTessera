@@ -72,3 +72,8 @@ Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md). Original source is lice
 The workspace now includes a PDF and local OCR review queue, posted invoice balances and partial payments, OFX imports, two-journal bank matching, and a versioned workflow editor. See the [expansion guide](docs/EXPANSION-0.2.md) and [security review](docs/SECURITY-0.2.md).
 
 Run the original and expanded scenarios together against isolated PostgreSQL services with python scripts/golden.py --expanded. The expansion checks document review, payment allocation, evidence, bank import and persisted workflow review after restart.
+## 0.3 developer preview
+
+Managed workspace members can sign in using an operator-enrolled account. The standalone parser container runs offline. The workspace now supports recurring read-side workflows, forward branching, limited spreadsheet imports and foreign invoice quotation with an exact dated rate.
+
+Read the [developer documentation](http://127.0.0.1:3017/docs), [release notes](docs/RELEASE-0.3.md), [security controls](docs/SECURITY-0.3.md), [connector guide](docs/CONNECTOR-DEVELOPMENT.md), and [roadmap](docs/ROADMAP.md). Run python scripts/golden.py --expanded --preview for the PostgreSQL developer-preview checks.

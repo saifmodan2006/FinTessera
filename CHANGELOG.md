@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 developer preview · 2026-12-06
+
+- Operator-enrolled workspace accounts with expiring, revocable cookies and separate credential scopes.
+- Offline, nonroot document parser and restricted XLSX bank imports.
+- Interval schedules with durable read-side checkpoints, forward branching and independent human review.
+- Dated operator-sourced FX quotations and foreign invoice conversion into approved INR journals.
+- Optional MCP draft scope, command palette, developer documentation, skill fingerprints and preview packaging.
+
 ## 0.2.0 preview · 2026-12-06
 
 - Added bounded local parsing and OCR with source-backed document reviews.

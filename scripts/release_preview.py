@@ -1,0 +1,71 @@
+"""Build local preview artifacts, checksums and dependency inventories."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tomllib
+from zipfile import ZIP_DEFLATED, ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def command(*args, output=None):
+    if output:
+        with output.open("wb") as destination:
+            subprocess.run(args, cwd=ROOT, stdout=destination, check=True)
+    else:
+        subprocess.run(args, cwd=ROOT, check=True)
+
+
+def bundle(version, out):
+    with tarfile.open(out / f"fintessera-skills-{version}.tar.gz", "w:gz") as archive:
+        archive.add(ROOT / "skills", arcname="skills")
+        archive.add(ROOT / "LICENSE", arcname="LICENSE")
+        archive.add(ROOT / "THIRD_PARTY_NOTICES.md", arcname="THIRD_PARTY_NOTICES.md")
+    with ZipFile(out / f"fintessera-mcp-{version}.zip", "w", ZIP_DEFLATED) as archive:
+        archive.write(out / f"fintessera-{version}-py3-none-any.whl", f"fintessera-{version}-py3-none-any.whl")
+        archive.write(ROOT / "requirements.lock", "requirements.lock")
+        archive.write(ROOT / "examples/mcp.json", "examples/mcp.json")
+        archive.write(ROOT / "docs/MCP-PREVIEW.md", "README.md")
+        archive.write(ROOT / "LICENSE", "LICENSE")
+
+
+def manifest(out, version):
+    identity = subprocess.check_output(("git", "rev-parse", "HEAD"), cwd=ROOT, text=True).strip()
+    clean = not subprocess.check_output(("git", "status", "--porcelain"), cwd=ROOT, text=True).strip()
+    metadata = {"version": version, "commit": identity, "working_tree_clean_at_build": clean,
+                "publication": "local artifacts", "sbom_scopes": ["pinned Python requirements", "web runtime lock"]}
+    (out / "BUILD-METADATA.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    rows = [f"{sha256(path.read_bytes()).hexdigest()}  {path.name}" for path in sorted(out.iterdir())
+            if path.is_file() and path.name != "SHA256SUMS"]
+    (out / "SHA256SUMS").write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+
+def main():
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    target = ROOT / "dist" / version
+    target.mkdir(parents=True, exist_ok=True)
+    npm = shutil.which("npm.cmd") if sys.platform == "win32" else shutil.which("npm")
+    if not npm:
+        raise SystemExit("npm is required")
+    command(sys.executable, "-m", "build", "--outdir", str(target))
+    command(npm, "pack", "./packages/sdk", "--pack-destination", str(target))
+    bundle(version, target)
+    command(sys.executable, "-m", "pip_audit", "-r", "requirements.lock", "--disable-pip", "--no-deps",
+            "--format", "cyclonedx-json", "--output", str(target / "python-runtime.cdx.json"))
+    command(npm, "sbom", "--prefix", "apps/web", "--package-lock-only", "--omit=dev", "--sbom-format", "cyclonedx",
+            output=target / "web-runtime.cdx.json")
+    for name in (f"golden-{version}.json", f"benchmark-{version}.json"):
+        src = ROOT / "dist" / name
+        if src.is_file():
+            shutil.copyfile(src, target / name)
+    manifest(target, version)
+    print(f"Prepared local preview artifacts at {target}")
+
+
+if __name__ == "__main__":
+    main()

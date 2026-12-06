@@ -1,5 +1,6 @@
 import argparse
 from datetime import date
+from getpass import getpass
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import sys
 import httpx
 import uvicorn
 
+from .access import AccountInput, MEMBER_ROLES, administer
 from .db import database, migrate
 from .demo import seed
 from .ledger import LedgerError, token_hash
@@ -20,9 +22,10 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="Initialize a synthetic workspace in the configured database")
     skills = commands.add_parser("skills", help="Validate original portable skill manifests")
-    skills.add_argument("action", choices=["list", "validate", "install"])
+    skills.add_argument("action", choices=["list", "validate", "inspect", "install"])
     skills.add_argument("name", nargs="?")
     skills.add_argument("--target", type=Path)
+    skills.add_argument("--sha256", help="Require a reviewed skill fingerprint during installation")
     skills.add_argument("--root", type=Path, default=Path("skills"))
     commands.add_parser("agents", help="List available deterministic agents")
     agent = commands.add_parser("agent", help="Run an agent against the authenticated workspace")
@@ -42,6 +45,13 @@ def main():
     init.add_argument("name")
     init.add_argument("--start", type=date.fromisoformat, required=True)
     init.add_argument("--end", type=date.fromisoformat, required=True)
+    init.add_argument("--managed", action="store_true", help="Create a workspace for managed members without legacy tokens")
+    member = commands.add_parser("member", help="Manage members as the local database operator")
+    member.add_argument("operation", choices=["enroll", "reset", "disable", "revoke", "api", "draft-api"])
+    member.add_argument("workspace", type=valid_uuid)
+    member.add_argument("username")
+    member.add_argument("--role", choices=MEMBER_ROLES, default="reviewer")
+    member.add_argument("--days", type=int, default=30, help="Read-only API credential lifetime")
     simulate = commands.add_parser("simulate", help="Simulate a journal proposal JSON file")
     simulate.add_argument("file", type=Path)
     verify = commands.add_parser("verify", help="Compare a posted journal with its approved proposal")
@@ -54,11 +64,16 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "skills":
-            from .skill_registry import discover, install
+            from .skill_registry import discover, inspect, install
+            if args.action == "inspect":
+                if not args.name:
+                    raise LedgerError("Skill inspection requires a name")
+                print(json.dumps(inspect(args.root, args.name), indent=2))
+                return
             if args.action == "install":
                 if not args.name or not args.target:
                     raise LedgerError("Skill installation requires a name and --target")
-                print(json.dumps(install(args.root, args.name, args.target), indent=2))
+                print(json.dumps(install(args.root, args.name, args.target, args.sha256), indent=2))
                 return
             records = discover(args.root)
             print(json.dumps(records if args.action == "list" else {"valid": len(records)}, indent=2))
@@ -78,7 +93,19 @@ def main():
             from .gateway import main as run_gateway
             run_gateway()
             return
-        if args.command in ("init", "demo"):
+        if args.command == "member":
+            account = None
+            if args.operation in ("enroll", "reset"):
+                try:
+                    account = AccountInput(username=args.username, password=getpass("New member password: "))
+                except ValueError:
+                    raise LedgerError("Use a lowercase username and a password of 12 to 128 characters") from None
+            engine, sessions = database()
+            migrate(engine)
+            with sessions.begin() as db:
+                result = administer(db, args.workspace, args.username, operation=args.operation,
+                                    account=account, role=args.role, days=args.days)
+        elif args.command in ("init", "demo"):
             engine, sessions = database()
             migrate(engine)
             with sessions.begin() as db:
@@ -119,6 +146,8 @@ def provision(db, args):
         ("1000", "Operating bank", "asset"), ("1100", "Trade receivables", "asset"),
         ("2000", "Trade payables", "liability"), ("3000", "Owner capital", "equity"),
         ("4000", "Sales revenue", "revenue"), ("5000", "Operating expenses", "expense")))
+    if getattr(args, "managed", False):
+        return {"workspace": tenant, "mode": "managed"}
     tokens = {role: token_urlsafe(32) for role in ("preparer", "approver", "reader")}
     db.add_all(Identity(tenant=tenant, name=role, role=role, token_hash=token_hash(token))
                for role, token in tokens.items())

@@ -178,6 +178,7 @@ def main():
     parser.add_argument("--web-port", type=int, default=13017)
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "golden-verification.json")
     parser.add_argument("--expanded", action="store_true", help="Check the new document, payment and workflow paths")
+    parser.add_argument("--preview", action="store_true", help="Check 0.3 member, isolation, FX and scheduled paths")
     args = parser.parse_args()
     project = f"fintessera-golden-{uuid4().hex[:8]}"
     env = {**os.environ, "FINTESSERA_API_PORT": str(args.api_port), "FINTESSERA_WEB_PORT": str(args.web_port)}
@@ -192,8 +193,12 @@ def main():
     try:
         compose("up", "-d", "--build", "--wait")
         result = scenario(api, web, compose)
-        if args.expanded:
+        if args.expanded or args.preview:
             result["expansion"] = expanded_scenario(api, compose)
+        if args.preview:
+            from preview_checks import run as verify_preview
+            result["preview"] = verify_preview(api, web, compose)
+        if args.expanded or args.preview:
             result["restore_rehearsal"] = rehearse_database(compose)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

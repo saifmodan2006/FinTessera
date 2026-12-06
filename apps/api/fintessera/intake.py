@@ -12,6 +12,7 @@ from threading import BoundedSemaphore
 from time import time
 from uuid import uuid4
 
+import httpx
 from sqlalchemy import BigInteger, ForeignKey, ForeignKeyConstraint, JSON, String, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -57,7 +58,13 @@ def extract_local(raw, media):
     return run_worker(raw, media)["pages"]
 
 
-def run_worker(raw, media):
+def run_worker(raw, media, *, local=False):
+    if not local:
+        socket = os.environ.get("FINTESSERA_PARSER_SOCKET")
+        if socket:
+            return from_socket(socket, raw, media)
+        if os.environ.get("FINTESSERA_REQUIRE_ISOLATED_PARSER") == "1":
+            raise LedgerError("The isolated document parser is unavailable", 503)
     if not CAPACITY.acquire(blocking=False):
         raise LedgerError("Document extraction is busy. Retry shortly.", 429)
     child_env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR")
@@ -77,6 +84,22 @@ def run_worker(raw, media):
     if "error" in data:
         raise LedgerError(data["error"])
     return data
+
+
+def from_socket(socket, raw, media):
+    try:
+        with httpx.Client(transport=httpx.HTTPTransport(uds=socket), timeout=21,
+                          follow_redirects=False, trust_env=False) as client:
+            response = client.post("http://parser/extract", content=raw, headers={"Content-Type": media})
+        if response.status_code in (413, 415, 422, 429, 503):
+            detail = response.json().get("detail", "Document extraction failed")
+            raise LedgerError(detail, response.status_code)
+        response.raise_for_status()
+        return response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        if isinstance(exc, LedgerError):
+            raise
+        raise LedgerError("The isolated document parser is unavailable", 503) from None
 
 
 def normalize(field, raw):

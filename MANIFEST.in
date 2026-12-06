@@ -1,5 +1,6 @@
 include CHANGELOG.md CONTRIBUTING.md THIRD_PARTY_NOTICES.md requirements.lock requirements-test.in
-include scripts/bench.py
+include scripts/bench.py scripts/golden.py scripts/preview_checks.py scripts/release_preview.py
+recursive-include docs *.md
 recursive-include fixtures *.csv *.json *.ofx *.xml *.pdf
 recursive-include skills *.md
 recursive-include tests *.py

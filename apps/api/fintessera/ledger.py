@@ -25,11 +25,21 @@ def token_hash(token):
     return sha256(token.encode()).hexdigest()
 
 
-def authenticate(db, token):
-    identity = db.get(Identity, token_hash(token))
-    if identity is None:
+def authenticate(db, token, *, demo=True, legacy=True, api_only=False):
+    from .access import session_principal
+
+    if not 1 <= len(token) <= 160:
         raise LedgerError("A valid workspace credential is required", 401)
-    return identity
+    hashed = token_hash(token)
+    principal = session_principal(db, hashed, api_only=api_only)
+    if principal is not None:
+        return principal
+    identity = db.get(Identity, hashed)
+    if identity is not None:
+        workspace = db.get(Workspace, identity.tenant)
+        if (workspace.synthetic and demo) or (not workspace.synthetic and legacy):
+            return identity
+    raise LedgerError("A valid workspace credential is required", 401)
 
 
 def require(actor, role):

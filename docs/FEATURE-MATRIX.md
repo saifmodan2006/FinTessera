@@ -22,3 +22,15 @@
 | Evidence | Account-level before/after simulation, journal evidence graph, operations inbox | Report-to-source graph across external systems and migration tooling |
 | Automation | Six deterministic agents, eight portable skills, 11 read-only MCP tools | Model providers, marketplace, broader compliance, client-specific MCP testing |
 | Integrations | Fixture-tested TallyPrime XML ledger export and ERPNext invoice reads | Authorized live instances and other connector families |
+## FinTessera 0.3 developer preview
+
+| Surface | Implemented | Open work |
+| --- | --- | --- |
+| Identity | Operator-enrolled workspace users, scrypt passwords, expiring and revoked browser sessions, scoped API credentials | SSO, email lifecycle, organization administration and database row security |
+| Processing | Nonroot offline parser container and documented XLSX bank intake | Antivirus, outside security assessment, source coordinates and broad OCR evaluation |
+| FX | Five supported foreign invoice currencies, immutable dated rates, half-even conversion, posted INR evidence | Foreign settlements, rate valuation journals, currency-specific reports and realized or unrealized gains |
+| Workflows | Interval triggers, restart-safe admission and checkpoints, forward branching, separate human review | Event triggers, parallel execution, loops, generalized workflow nodes and external write recovery |
+| MCP | 13 reader tools and one separately scoped, opt-in draft tool | Remote transport, client-specific verification, in-gateway approval and posting |
+| Automation | Eight deterministic agents, 12 portable skills, fingerprinted local install | Provider-backed tools, remote skills and dependency resolution |
+| Connectors | Internal ledger and bank CSV/OFX/XLSX, TallyPrime XML export and ERPNext fixture contracts | Authorized live tests and other named connectors |
+| Release | Local developer artifacts, docs site, CI candidate workflow and release checklist | Verified public owner, deployment environments, credentials and publication |

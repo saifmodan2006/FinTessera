@@ -1,3 +1,4 @@
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import re
@@ -35,15 +36,20 @@ def discover(root: Path):
         records.append(fields)
     return records
 
-def install(root: Path, name: str, target: Path):
-    """Install a local documentation-only skill into an operator-selected directory."""
+def inspect(root: Path, name: str):
+    files, record = contents(root, name)
+    manifest = {path: sha256(raw).hexdigest() for path, raw in files.items()}
+    fingerprint = sha256("".join(f"{key}:{value}" for key, value in sorted(manifest.items())).encode()).hexdigest()
+    return {**record, "sha256": fingerprint, "files": manifest, "execution": "documentation_only"}
+
+
+def contents(root: Path, name: str):
+    """Read only the manifest, example and test documentation."""
     if not NAME.fullmatch(name) or not 1 <= len(name) <= 64:
         raise LedgerError("Provide a supported skill name")
     records = {item["name"]: item for item in discover(root)}
     if name not in records:
         raise LedgerError("Skill not found", 404)
-    if target.is_symlink() or target.is_junction():
-        raise LedgerError("Use a normal installation directory")
     origin = root / name
     if origin.is_junction():
         raise LedgerError("Linked skill folders are unsupported")
@@ -55,6 +61,17 @@ def install(root: Path, name: str, target: Path):
         if not file.is_file() or file.stat().st_size > 32768:
             raise LedgerError("The skill documentation is incomplete or too large")
         files[relative] = file.read_bytes()
+    return files, records[name]
+
+
+def install(root: Path, name: str, target: Path, expected=None):
+    if target.is_symlink() or target.is_junction():
+        raise LedgerError("Use a normal installation directory")
+    files, _ = contents(root, name)
+    manifest = {path: sha256(raw).hexdigest() for path, raw in files.items()}
+    fingerprint = sha256("".join(f"{key}:{value}" for key, value in sorted(manifest.items())).encode()).hexdigest()
+    if expected is not None and fingerprint != expected:
+        raise LedgerError("The reviewed skill fingerprint does not match", 409)
     target.mkdir(parents=True, exist_ok=True)
     installed = target / name
     if installed.exists() or installed.is_symlink():
@@ -66,4 +83,4 @@ def install(root: Path, name: str, target: Path):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(raw)
         staged.rename(installed)
-    return {"name": name, "installed": str(installed), "files": list(files)}
+    return {"name": name, "installed": str(installed), "files": list(files), "sha256": fingerprint}

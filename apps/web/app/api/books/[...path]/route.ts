@@ -1,6 +1,8 @@
+import { NextRequest, NextResponse } from "next/server";
+
 export const runtime = "nodejs";
 
-async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
+async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
   const base = process.env.FINTESSERA_API_URL ?? "http://127.0.0.1:8088";
   const target = new URL(path.map(encodeURIComponent).join("/"), base.replace(/\/?$/, "/"));
@@ -11,7 +13,24 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     if (value) headers.set(name, value);
   }
 
-  const intake = path.join("/") === "documents/reviews";
+  const route = path.join("/");
+  const login = route === "auth/login";
+  const logout = route === "auth/logout";
+  const cookie = "fintessera_session";
+  const session = request.cookies.get(cookie)?.value;
+  const cookiesUsed = !headers.has("authorization") && !!session;
+  const origin = process.env.FINTESSERA_WEB_ORIGIN ?? new URL(request.url).origin;
+  if ((login || logout || cookiesUsed) && request.method !== "GET" &&
+      request.headers.get("origin") !== origin) {
+    return NextResponse.json({ detail: "Request origin could not be verified." }, { status: 403 });
+  }
+  if (cookiesUsed && !login) {
+    headers.set("authorization", "Bearer " + session);
+  }
+  const sessionCookie = { httpOnly: true, sameSite: "strict" as const, path: "/api/books",
+    secure: origin.startsWith("https://") || process.env.FINTESSERA_SECURE_COOKIES === "1" };
+
+  const intake = route === "documents/reviews";
   const limit = intake ? 2 * 1024 * 1024 : 131072;
   let body: ArrayBuffer | undefined;
   if (request.method === "POST" || request.method === "PUT") {
@@ -44,6 +63,20 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   try {
     const response = await fetch(target, { method: request.method, headers, body, redirect: "manual",
       cache: "no-store", signal: AbortSignal.timeout(intake ? 22000 : 10000) });
+    if (login && response.ok) {
+      const access = await response.json() as { token: string; expires: number };
+      if (!access.token || !Number.isSafeInteger(access.expires)) {
+        return NextResponse.json({detail:"Invalid session response."}, {status:502});
+      }
+      const result = NextResponse.json({ signed_in: true }, { headers: { "cache-control": "no-store" } });
+      result.cookies.set(cookie, access.token, { ...sessionCookie, expires: new Date(access.expires * 1000) });
+      return result;
+    }
+    if (logout && (response.ok || response.status === 401)) {
+      const result = NextResponse.json({ signed_out: true }, { headers: { "cache-control": "no-store" } });
+      result.cookies.set(cookie, "", { ...sessionCookie, maxAge: 0 });
+      return result;
+    }
     if (response.status >= 300 && response.status < 400) {
       return Response.json({ detail: "Unexpected API redirect" }, { status: 502 });
     }

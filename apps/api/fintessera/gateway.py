@@ -7,6 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from . import access, fx, ledger, scheduler
 from .db import database
 from .connectors import capabilities
 from .evidence_graph import trace
@@ -16,7 +17,7 @@ from .workflows import runs as workflow_runs
 from .ledger import authenticate, chart, readback, report, simulate, verification
 from .models import Workspace
 from .mcp_schemas import ChartAccount, Company, PostedEntry, Simulation, TrialBalance, Verification
-from .schemas import Proposal
+from .schemas import Draft, Proposal
 
 
 def server():
@@ -24,15 +25,17 @@ def server():
     if not token:
         raise RuntimeError("Set FINTESSERA_TOKEN to a reader credential")
     _, sessions = database()
+    legacy = os.environ.get("FINTESSERA_DISABLE_LEGACY_CREDENTIALS") != "1"
     with sessions() as db:
-        tenant = authenticate(db, token).tenant
+        principal = authenticate(db, token, legacy=legacy, api_only=True)
+        tenant = principal.tenant
     mcp = FastMCP("FinTessera")
     read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 
     @contextmanager
     def read():
         with sessions() as db:
-            authenticate(db, token)
+            authenticate(db, token, legacy=legacy, api_only=True)
             yield db
 
     @mcp.tool(annotations=read_only, structured_output=True)
@@ -102,6 +105,33 @@ def server():
         """Read supported connector operations and their verification level."""
         with read():
             return capabilities()
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def quote_foreign_amount(quote: fx.Quote) -> dict[str, Any]:
+        """Convert a supported currency to INR using the tenant's exact dated rate."""
+        with read() as db:
+            return fx.convert(db, tenant, quote)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def list_workflow_schedules() -> list[dict[str, Any]]:
+        """Read recurring schedules owned by the authenticated workspace."""
+        with read() as db:
+            return scheduler.list_schedules(db, tenant)
+
+    if (os.environ.get("FINTESSERA_MCP_ALLOW_DRAFTS") == "1" and isinstance(principal, access.Principal)
+            and principal.scope == "journal:draft" and principal.role == "preparer"):
+        @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                               openWorldHint=False), structured_output=True)
+        def prepare_journal_draft(draft: Draft) -> dict[str, Any]:
+            """Simulate an INR journal and save a pending proposal for a separate human."""
+            with sessions.begin() as db:
+                actor = authenticate(db, token, legacy=legacy, api_only=True)
+                if not isinstance(actor, access.Principal) or actor.scope != "journal:draft":
+                    raise ledger.LedgerError("The credential does not allow journal drafting", 403)
+                preview = ledger.simulate(db, tenant, draft.proposal)
+                proposal = ledger.prepare(db, actor, f"manual:{draft.reference.casefold()}", draft.proposal,
+                                          {"kind": "manual", "reference": draft.reference, "channel": "mcp"})
+                return {"id": proposal.id, "digest": proposal.digest, "status": proposal.status, "preview": preview}
 
     return mcp
 

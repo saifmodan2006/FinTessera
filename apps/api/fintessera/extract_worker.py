@@ -89,7 +89,12 @@ def main():
         raw = sys.stdin.buffer.read(MAX_IMAGE + 1)
         if len(raw) > MAX_IMAGE:
             raise ValueError("Document exceeds 2 MiB")
-        if sys.argv[1] == "fintessera-invoice-metadata":
+        if sys.argv[1] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+            # Executed by absolute path, so import the installed package explicitly.
+            from spreadsheet import extract as workbook_extract
+
+            result = {"bank_rows": workbook_extract(raw)}
+        elif sys.argv[1] == "fintessera-invoice-metadata":
             reader = PdfReader(BytesIO(raw), strict=True)
             if reader.is_encrypted or len(reader.pages) != 1:
                 raise ValueError("Use a one-page unencrypted invoice PDF")

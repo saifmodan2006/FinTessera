@@ -125,6 +125,27 @@ def scenarios(client):
     yield "operations", "foreign-exception-queue", lambda: client.get("/exceptions", headers=OTHER).json() == []
 
 
+    held_out = json.loads((ROOT / "fixtures/evaluation/fx-holdout.json").read_text())
+    for case in held_out:
+        rate = {"booked": case["booked"], "currency": case["currency"], "inr_per_unit": case["rate"],
+                "source": "Independent synthetic holdout"}
+        configured = client.post("/fx/rates", headers=APPROVER, json=rate)
+        if configured.status_code != 201:
+            raise RuntimeError("Could not seed the held-out exchange rate")
+        quote = {"booked": case["booked"], "currency": case["currency"], "amount": case["amount"]}
+        yield "fx_holdout", case["currency"] + "-quote", lambda quote=quote, expected=case["expected_minor"]: check(
+            "/fx/quote", READ, quote, base_minor=expected)
+    yield "fx_validation", "no-rate-fallback", lambda: check(
+        "/fx/quote", READ, {"booked": "2026-08-10", "currency": "USD", "amount": "1.00"}, status=404)
+    yield "fx_validation", "whole-yen-precision", lambda: check(
+        "/fx/quote", READ, {"booked": "2026-08-06", "currency": "JPY", "amount": "1.10"}, status=422)
+    yield "auth", "demo-invalid-member-login", lambda: check("/auth/login", {}, {
+        "workspace": "riverstone", "username": "not-enrolled", "password": "synthetic-fixture-only"}, status=401)
+    yield "branching", "reject-backward-target", lambda: client.put(
+        "/workflows/holdout-invalid", headers=PREP, json={"expected_version": 0, "definition": {"title": "Rejected branch",
+            "nodes":[{"kind": "trial_balance"}, {"kind": "branch", "balanced_next": 1, "unbalanced_next": 3}]}}).status_code == 422
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "benchmark.json")

@@ -12,12 +12,13 @@ from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import agents, bank_feed, evidence_graph, exceptions, gst, intake, ledger, subledger, workflows
+from . import access, agents, bank_feed, evidence_graph, exceptions, fx, gst, intake, ledger, scheduler, subledger, workflows
 from .connectors import capabilities
 from .db import database, migrate
 from .demo import seed
-from .documents import MAX_DOCUMENT, bank_rows, import_csv, invoice_draft, match
+from .documents import MAX_DOCUMENT, bank_rows, import_csv, import_xlsx, invoice_draft, match
 from .models import BankRow, Event, Identity, Journal, Run, Workspace
+from .spreadsheet import MEDIA as WORKBOOK_MEDIA
 from .schemas import Draft, Input, Invoice, PostingDate, Proposal, Reference
 
 
@@ -43,7 +44,7 @@ def run_info(run):
              "approved_by", "expires", "created", "reversal_of")}
 
 
-def create_app(url=None, *, demo=False):
+def create_app(url=None, *, demo=False, legacy_credentials=True):
     engine, sessions = database(url)
 
     @asynccontextmanager
@@ -55,8 +56,9 @@ def create_app(url=None, *, demo=False):
         yield
         engine.dispose()
 
-    app = FastAPI(title="FinTessera", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="FinTessera", version="0.3.0", lifespan=lifespan)
     bearer = HTTPBearer(auto_error=False)
+    throttle = access.LoginThrottle()
 
     def session():
         with sessions.begin() as db:
@@ -64,8 +66,12 @@ def create_app(url=None, *, demo=False):
 
     Db = Annotated[Session, Depends(session, scope="function")]
 
-    def identity(db: Db, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
-        return ledger.authenticate(db, credentials.credentials if credentials else "")
+    def identity(db: Db, request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
+        actor = ledger.authenticate(db, credentials.credentials if credentials else "",
+                                   demo=demo, legacy=legacy_credentials)
+        if isinstance(actor, access.Principal) and actor.scope == "journal:draft" and request.method != "GET":
+            raise ledger.LedgerError("Use the controlled MCP proposal tool with this credential", 403)
+        return actor
 
     Actor = Annotated[Identity, Depends(identity)]
 
@@ -98,11 +104,24 @@ def create_app(url=None, *, demo=False):
         db.execute(select(1))
         return {"status": "ok"}
 
+    @app.post("/auth/login")
+    def login(data: access.Login, db: Db, request: Request):
+        peer = request.client.host if request.client else "unknown"
+        return access.login(db, data, throttle, peer)
+
+    @app.post("/auth/logout")
+    def logout(db: Db, actor: Actor):
+        if not isinstance(actor, access.Principal):
+            raise ledger.LedgerError("A browser session is required", 403)
+        access.revoke(db, actor)
+        return {"signed_out": True}
+
     @app.get("/workspace")
     def workspace(db: Db, actor: Actor):
         ws = db.get(Workspace, actor.tenant)
         return {"id": ws.id, "name": ws.name, "currency": ws.currency,
-                "synthetic": ws.synthetic, "user": actor.name, "role": actor.role}
+                "synthetic": ws.synthetic, "user": actor.name, "role": actor.role,
+                **({"member_role": actor.member_role} if isinstance(actor, access.Principal) else {})}
 
     @app.get("/accounts")
     def accounts(db: Db, actor: Actor):
@@ -159,6 +178,18 @@ def create_app(url=None, *, demo=False):
     @app.post("/runs/{run_id}/cancel")
     def cancel(run_id: UUID, db: Db, actor: Actor):
         return run_info(ledger.cancel(db, actor, str(run_id)))
+
+    @app.post("/fx/rates", status_code=201)
+    def record_fx_rate(data: fx.Rate, db: Db, actor: Actor):
+        return fx.record_rate(db, actor, data)
+
+    @app.post("/fx/quote")
+    def quote_exchange(data: fx.Quote, db: Db, actor: Actor):
+        return fx.convert(db, actor.tenant, data)
+
+    @app.post("/fx/invoices", status_code=201)
+    def prepare_foreign_invoice(data: fx.ForeignInvoice, db: Db, actor: Actor):
+        return run_info(fx.invoice(db, actor, data))
 
     @app.get("/invoices")
     def invoices(db: Db, actor: Actor, through: date | None = None):
@@ -236,8 +267,10 @@ def create_app(url=None, *, demo=False):
         content, media = data
         if media in ("application/x-ofx", "application/ofx"):
             return bank_feed.import_ofx(db, actor, content)
+        if media == WORKBOOK_MEDIA:
+            return import_xlsx(db, actor, content, media)
         if media != "text/csv":
-            raise ledger.LedgerError("Use a CSV or OFX 2.x bank statement", 415)
+            raise ledger.LedgerError("Use a CSV, XLSX or OFX 2.x bank statement", 415)
         return import_csv(db, actor, content)
 
     @app.get("/bank")
@@ -286,6 +319,18 @@ def create_app(url=None, *, demo=False):
     def start_workflow(slug: Slug, version: int, db: Db, actor: Actor):
         return workflows.start(db, actor, slug, version)
 
+    @app.get("/workflow-schedules")
+    def list_schedules(db: Db, actor: Actor):
+        return scheduler.list_schedules(db, actor.tenant)
+
+    @app.post("/workflows/{slug}/{version}/schedule", status_code=201)
+    def schedule_workflow(slug: Slug, version: int, data: scheduler.Scheduling, db: Db, actor: Actor):
+        return scheduler.register(db, actor, slug, version, data)
+
+    @app.post("/workflow-schedules/{schedule_id}/disable")
+    def stop_schedule(schedule_id: UUID, db: Db, actor: Actor):
+        return scheduler.disable(db, actor, str(schedule_id))
+
     @app.get("/workflow-runs")
     def workflow_runs(db: Db, actor: Actor):
         return workflows.runs(db, actor.tenant)
@@ -317,4 +362,5 @@ def create_app(url=None, *, demo=False):
 
 
 def app_factory():
-    return create_app(demo=os.environ.get("FINTESSERA_DEMO") == "1")
+    return create_app(demo=os.environ.get("FINTESSERA_DEMO") == "1",
+                      legacy_credentials=os.environ.get("FINTESSERA_DISABLE_LEGACY_CREDENTIALS") != "1")

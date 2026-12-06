@@ -9,15 +9,16 @@ import { Resource, human } from "./workspace";
 const NAMES = {
   trial_balance: "Check trial balance", bank_review: "Review bank exceptions",
   invoice_review: "Review outstanding invoices", human_review: "Pause for independent review",
-  simulate: "Simulate journal",
+  simulate: "Simulate journal", branch: "Branch on trial balance", scheduler_failure: "Scheduled step failed",
 };
-type NodeKind = keyof typeof NAMES;
-type Node = { kind: NodeKind; proposal?: unknown };
+type NodeKind = Exclude<keyof typeof NAMES, "scheduler_failure">;
+type Node = { kind: NodeKind; proposal?: unknown; balanced_next?: number; unbalanced_next?: number };
 type Definition = { title: string; nodes: Node[] };
 type Version = Definition & { slug: string; version: number };
 type Execution = { id: string; slug: string; version: number; owner: string; status: string; checkpoint: number;
-  results: { kind: NodeKind; actor: string; result: unknown; checkpoint: number }[] };
+  results: { kind: keyof typeof NAMES; actor: string; result: unknown; checkpoint: number }[] };
 type Template = Definition & { id: string };
+type Schedule = {id: string; slug: string; version: number; owner: string; every_seconds: number; next_due: number; enabled: boolean};
 
 export function WorkflowBuilder({ api, identity }: { api: Api; identity: WorkspaceIdentity }) {
   const [slug, setSlug] = useState("");
@@ -25,6 +26,9 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
   const [version, setVersion] = useState(0);
   const [nodes, setNodes] = useState<Node[]>([]);
   const [proposal, setProposal] = useState("");
+  const [yes, setYes] = useState("");
+  const [no, setNo] = useState("");
+  const [interval, setIntervalValue] = useState("3600");
   const [add, setAdd] = useState<NodeKind>("trial_balance");
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
@@ -51,7 +55,8 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
   function append() {
     setError("");
     try {
-      const node: Node = add === "simulate" ? {kind: add, proposal: JSON.parse(proposal)} : {kind: add};
+      const node: Node = add === "simulate" ? {kind: add, proposal: JSON.parse(proposal)}
+        : add === "branch" ? {kind: add, balanced_next: Number(yes), unbalanced_next: Number(no)} : {kind: add};
       setNodes([...nodes, node]);
     } catch { setError("Enter a valid proposal JSON object to add this step."); }
   }
@@ -86,15 +91,20 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
         <label>Identifier<input required pattern={"[a-z0-9][a-z0-9\\-]{0,59}"} value={slug} disabled={version > 0} onChange={event => setSlug(event.target.value)} /></label>
         <label>Workflow title<input required maxLength={100} value={title} onChange={event => setTitle(event.target.value)} /></label>
         <ol className="workflow-steps">
-          {nodes.map((node, i) => <li key={i}><strong>{NAMES[node.kind]}</strong><span className="actions">
+          {nodes.map((node, i) => <li key={i}><strong>{NAMES[node.kind]}</strong>{node.kind === "branch" && <p>Balanced → {node.balanced_next} · Unbalanced → {node.unbalanced_next}</p>}<span className="actions">
             <button type="button" className="button" aria-label={"Move step " + (i + 1) + " up"} disabled={i === 0} onClick={() => move(i, -1)}>Up</button>
             <button type="button" className="button" aria-label={"Move step " + (i + 1) + " down"} disabled={i === nodes.length - 1} onClick={() => move(i, 1)}>Down</button>
             <button type="button" className="button" aria-label={"Remove step " + (i + 1)} onClick={() => setNodes(nodes.filter((_, j) => j !== i))}>Remove</button>
           </span></li>)}
         </ol>
         <label>Step type<select value={add} onChange={event => setAdd(event.target.value as NodeKind)}>
-          {Object.entries(NAMES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          {Object.entries(NAMES).filter(([key]) => key !== "scheduler_failure").map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select></label>
+        {add === "branch" && <>
+          <p>Enter forward step numbers. To end the workflow, use one past the final step.</p>
+          <label>Step if balanced<input type="number" min={2} max={13} value={yes} onChange={event => setYes(event.target.value)} /></label>
+          <label>Step if unbalanced<input type="number" min={2} max={13} value={no} onChange={event => setNo(event.target.value)} /></label>
+        </>}
         {add === "simulate" && <label>Journal proposal JSON
           <textarea rows={4} value={proposal} onChange={event => setProposal(event.target.value)} /></label>}
         <div className="actions">
@@ -105,6 +115,7 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
       </form>
     </section>}
     <section className="panel" aria-label="Saved versions"><div className="panel-heading"><h2>Saved versions</h2></div>
+      {editable && <label className="report-date">Schedule interval in seconds<input type="number" min={60} max={2678400} value={interval} onChange={event => setIntervalValue(event.target.value)} /></label>}
       <Resource<Version[]> api={api} path="/workflows" version={refresh}>{items =>
         items.length ? <ul className="document-queue">{items.map(item => <li key={item.slug + item.version}>
           <span>{item.title} · Version {item.version}<br /><code>{item.slug}</code></span>{editable && <span className="actions">
@@ -113,8 +124,23 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
               await api("/workflows/" + item.slug + "/" + item.version + "/start", {method:"POST"});
               return "Started " + item.title + ".";
             })}>Start workflow</button>
+            <button className="button" disabled={busy} onClick={() => perform(async () => {
+              await api("/workflows/" + item.slug + "/" + item.version + "/schedule",
+                json({every_seconds:Number(interval)}));
+              return "Saved recurring workflow schedule.";
+            })}>Schedule workflow</button>
           </span>}
         </li>)}</ul> : <p className="empty">No workflow versions saved.</p>}
+      </Resource>
+    </section>
+    <section className="panel" aria-label="Recurring schedules"><div className="panel-heading"><h2>Recurring schedules</h2></div>
+      <Resource<Schedule[]> api={api} path="/workflow-schedules" version={refresh}>{items =>
+        items.length ? <ul className="document-queue">{items.map(item => <li key={item.id}>
+          <span>{item.slug} · v{item.version} · {item.enabled ? new Date(item.next_due * 1000).toLocaleString() : "Disabled"}</span>
+          {editable && item.enabled && item.owner === identity.user && <button className="button" disabled={busy}
+            onClick={() => perform(async () => { await api("/workflow-schedules/" + item.id + "/disable", {method:"POST"});
+              return "Schedule disabled."; })}>Disable schedule</button>}
+        </li>)}</ul> : <p className="empty">No recurring workflow schedules saved.</p>}
       </Resource>
     </section>
     <section className="panel" aria-label="Execution history"><div className="panel-heading"><h2>Execution history</h2></div>
@@ -124,7 +150,7 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
           const isOwner = identity.user === item.owner && editable;
           const canAdvance = item.status === "ready" && isOwner;
           const path = "/workflow-runs/" + item.id;
-          return <li key={item.id}><strong>{item.slug}</strong> · v{item.version} · {human(item.status)} · {item.checkpoint} checkpoint(s)
+          return <li key={item.id}><strong>{item.slug}</strong> · v{item.version} · {human(item.status)} · {item.results.length} checkpoint(s)
             <div className="actions">
               {(canReview || canAdvance) && <button className="button primary" disabled={busy} onClick={() => perform(async () => {
                 await api(path + "/advance", json({checkpoint:item.checkpoint}));

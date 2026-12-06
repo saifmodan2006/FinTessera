@@ -24,7 +24,7 @@ jobs:
       - run: npm ci --prefix apps/web
       - run: npm run typecheck --prefix apps/web
       - run: npm audit --prefix apps/web --omit=dev
-      - run: python scripts/golden.py --expanded
+      - run: python scripts/golden.py --expanded --preview
       - run: docker compose up -d --build --wait
       - run: npm exec --prefix apps/web playwright -- install --with-deps chromium
       - run: npm run test:e2e --prefix apps/web

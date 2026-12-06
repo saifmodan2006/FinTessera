@@ -20,6 +20,10 @@ export class FinTessera {
     currency: "INR"; direction: "purchase" | "sale"; total: number; paid: number; remaining: number}[]>;
   exceptions(): Promise<{kind: string; reference: string; title: string; state: string; action: string}[]>;
   workflowRuns(): Promise<{id: string; slug: string; version: number; status: string; checkpoint: number; results: unknown[]}[]>;
+  workflowSchedules(): Promise<{id: string; slug: string; version: number; every_seconds: number; next_due: number; enabled: boolean}[]>;
+  quoteForeign(quote: {booked: string; currency: "USD" | "EUR" | "GBP" | "JPY" | "BHD"; amount: string}):
+    Promise<{base_currency: "INR"; base_minor: number; original_minor: number; original_precision: number;
+      rounding: "half_even"; rate: {booked: string; currency: string; inr_per_unit: string; source: string}}>;
   evidence(journalId: string): Promise<{journal: string; currency: string; nodes: {id: string; kind: string; label: string; detail: Record<string, unknown>}[];
     edges: {from: string; to: string; relation: string}[]}>;
   simulate(proposal: Proposal): Promise<Simulation>;

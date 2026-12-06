@@ -8,7 +8,7 @@ RUN pip install --no-cache-dir -r requirements.lock && useradd --create-home --u
 COPY apps/api apps/api
 COPY fixtures fixtures
 COPY tests tests
-RUN pip install --no-deps --no-cache-dir . && chown fintessera:fintessera /app
+RUN pip install --no-deps --no-cache-dir . && mkdir -m 0770 /parser && chown fintessera:fintessera /app /parser
 USER fintessera
 EXPOSE 8000
 CMD ["fintessera", "serve", "--host", "0.0.0.0", "--port", "8000"]
