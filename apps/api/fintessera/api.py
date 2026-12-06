@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, agents, assistant, bank_feed, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
-    scheduler, subledger, workflows,
+    scheduler, statements, subledger, workflows,
 )
 from .connectors import capabilities
 from .db import database, migrate
@@ -210,6 +210,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def invoice_aging(db: Db, actor: Actor, direction: subledger.InvoiceDirection,
                       as_of: date) -> subledger.AgingReport:
         return subledger.aging(db, actor.tenant, direction, as_of)
+
+    @app.post("/invoices/reconcile-statement")
+    def reconcile_statement(data: statements.Statement, db: Db, actor: Actor) -> statements.StatementReport:
+        return statements.reconcile(db, actor.tenant, data)
 
     @app.post("/payments", status_code=201)
     def prepare_payment(data: subledger.Payment, db: Db, actor: Actor):

@@ -180,6 +180,26 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   }
   await page.setViewportSize({width:1440, height:900});
 
+  const statement = page.getByRole("region", {name:"Reconcile a statement"});
+  await statement.getByLabel("Statement JSON").setInputFiles({
+    name: "supplier-statement.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
+      direction: "purchase", party: agingSupplier, as_of: "2026-07-12", currency: "INR",
+      lines: [{invoice: id, outstanding_minor: 19900}],
+    })),
+  });
+  await statement.getByRole("button", {name:"Compare statement"}).click();
+  await expect(statement.getByRole("status")).toContainText("Review required");
+  await expect(statement.getByRole("status")).toContainText("₹1.00 difference");
+  await expect(statement.getByRole("row", {name:new RegExp(id)})).toContainText("Amount differs");
+  for (const width of [1440, 820, 390]) {
+    await page.setViewportSize({width, height:900});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await statement.screenshot({path:testInfo.outputPath(`statement-review-${width}.png`)});
+  }
+  const statementAudit = await new AxeBuilder({page}).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(statementAudit.violations).toEqual([]);
+  await page.setViewportSize({width:1440, height:900});
+
   await signIn("paper-and-ink");
   await page.getByRole("link", {name:"Workflows", exact:true}).click();
   await page.getByRole("button", {name:"Month-end review packet"}).click();
