@@ -129,6 +129,8 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   await expect(page.getByLabel("Invoice total")).toHaveValue("236.00");
   await page.getByLabel("Invoice direction").selectOption("purchase");
   await expect(page.getByLabel("Counterparty")).toHaveValue("Copper Finch Studio");
+  const agingSupplier = `Synthetic Supplier ${id}`;
+  await page.getByLabel("Counterparty").fill(agingSupplier);
   await page.getByLabel("Due date (optional)").fill("2026-07-10");
   const reviewAudit = await new AxeBuilder({page}).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(reviewAudit.violations).toEqual([]);
@@ -166,7 +168,7 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   await page.getByLabel("Invoice type").selectOption("purchase");
   await page.getByLabel("Aging date").fill("2026-07-12");
   const aging = page.getByRole("region", {name:"Payable aging"});
-  await expect(aging.getByRole("row", {name:/Copper Finch Studio/}).getByRole("cell").nth(2)).toHaveText("₹200.00");
+  await expect(aging.getByRole("row", {name:new RegExp(agingSupplier)}).getByRole("cell").nth(2)).toHaveText("₹200.00");
   const agingAudit = await new AxeBuilder({page}).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(agingAudit.violations).toEqual([]);
   for (const width of [1440, 820, 390]) {
