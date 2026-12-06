@@ -6,4 +6,16 @@ The default catalog is read-only. To opt in to preparation, have the database op
 
 The automated test verifies stdio initialization and tool invocation with the official Python SDK. Client-specific plugin installation and MCP Registry publication remain to be verified.
 
-The 0.4 gateway adds list_accounting_checks, run_accounting_check and get_report_evidence, bringing the default catalog to 16 tools. Check execution uses deterministic accounting reads under the credential's tenant. Report evidence links a bounded contribution list to existing posted-journal traces.
+## Default tool catalog for v0.5.0
+
+| Purpose | Tools |
+| --- | --- |
+| Accounting checks | `list_accounting_checks`, `list_accounting_check_skills`, `run_accounting_check` |
+| Company and ledger | `list_companies`, `get_chart_of_accounts`, `get_ledger`, `get_trial_balance` |
+| Evidence | `get_report_evidence`, `get_evidence_graph`, `verify_posted_voucher` |
+| Invoices and exceptions | `list_posted_invoices`, `list_exceptions` |
+| Simulation and currency | `simulate_transaction`, `quote_foreign_amount` |
+| Workflows | `list_workflow_runs`, `list_workflow_schedules` |
+| Connector discovery | `list_connector_capabilities`, `inspect_connector` |
+
+`run_accounting_check` runs deterministic reads under the credential's tenant. `get_report_evidence` returns a bounded contribution list that links to posted-journal traces. `prepare_journal_draft` appears only with the separately scoped preparer credential and explicit opt-in described above.
