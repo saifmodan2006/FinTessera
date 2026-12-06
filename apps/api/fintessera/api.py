@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import (
-    access, agents, assistant, bank_feed, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
+    access, agents, assistant, bank_feed, credits, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
     scheduler, statements, subledger, workflows,
 )
 from .connectors import capabilities
@@ -218,6 +218,27 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     @app.post("/payments", status_code=201)
     def prepare_payment(data: subledger.Payment, db: Db, actor: Actor):
         return run_info(subledger.draft_payment(db, actor, data))
+
+    @app.get("/credits")
+    def list_credits(db: Db, actor: Actor, through: date | None = None,
+                     direction: subledger.InvoiceDirection | None = None) -> list[credits.CreditBalance]:
+        return credits.balances(db, actor.tenant, through or date.max, direction)
+
+    @app.post("/credits/advances", status_code=201)
+    def prepare_advance(data: credits.Advance, db: Db, actor: Actor):
+        return run_info(credits.draft_source(db, actor, data))
+
+    @app.post("/credits/notes", status_code=201)
+    def prepare_credit_note(data: credits.CreditNote, db: Db, actor: Actor):
+        return run_info(credits.draft_source(db, actor, data))
+
+    @app.post("/credits/{credit_id}/apply", status_code=201)
+    def prepare_credit_application(credit_id: UUID, data: credits.Application, db: Db, actor: Actor):
+        return run_info(credits.draft_use(db, actor, str(credit_id), data))
+
+    @app.post("/credits/{credit_id}/refund", status_code=201)
+    def prepare_advance_refund(credit_id: UUID, data: credits.CreditUse, db: Db, actor: Actor):
+        return run_info(credits.draft_use(db, actor, str(credit_id), data))
 
     @app.get("/journals")
     def journals(db: Db, actor: Actor):

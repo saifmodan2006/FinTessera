@@ -199,7 +199,7 @@ def draft_payment(db, actor, data: Payment):
 
 def validate_posting(db, run, proposal):
     kind = run.evidence.get("kind")
-    if kind in ("payment", "fx_payment"):
+    if kind in ("payment", "fx_payment", "credit_application"):
         link = db.get(Allocation, (run.tenant, run.id))
         if (link is None or link.invoice_run != run.evidence["invoice_id"]
                 or link.amount != run.evidence["amount"]):
@@ -208,12 +208,13 @@ def validate_posting(db, run, proposal):
             from .fx import validate_settlement
 
             validate_settlement(db, run, proposal)
-        else:
+        elif kind == "payment":
             verify_base_payment(db, run.tenant, link.invoice_run, link.amount, proposal.booked)
     if run.reversal_of:
         original = db.get(Journal, (run.tenant, run.reversal_of))
-        if original and applied(db, run.tenant, original.run_id, date.max):
-            raise ledger.LedgerError("Reverse the allocated payments before reversing this invoice", 409)
+        if original and (applied(db, run.tenant, original.run_id, date.max)
+                         or proposal.booked < latest_activity(db, run.tenant, original.run_id)):
+            raise ledger.LedgerError("Reverse the allocations first and preserve their dates when reversing an invoice", 409)
         if original:
             link = db.get(Allocation, (run.tenant, original.run_id))
             if link:

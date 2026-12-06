@@ -5,7 +5,7 @@ from tests.test_accounting import client, READ, url
 
 
 def test_read_only_agents(client):
-    assert len(client.get("/agents", headers=READ).json()) == 13
+    assert len(client.get("/agents", headers=READ).json()) == 14
     before = client.get("/evidence", headers=READ).json()
     for name in ("audit", "financial-reporting", "bank-reconciliation", "accounts-payable", "accounts-receivable", "month-end-review", "invoice-intake", "workflow-recovery"):
         response = client.post(f"/agents/{name}", headers=READ, content=b"")
@@ -22,7 +22,7 @@ def test_portable_skill_manifest():
                      "invoice-document-review", "payment-allocation", "grouped-bank-review", "month-end-review",
                      "foreign-invoice-quote", "scheduled-workflow-review", "bank-workbook-import", "mcp-journal-draft",
                      "duplicate-detection", "report-evidence", "foreign-settlement",
-                     "accounts-payable-review", "accounts-receivable-review"}
+                     "accounts-payable-review", "accounts-receivable-review", "advance-credit-review"}
     for name in names:
         assert (root / name / "examples" / "example.md").is_file()
         assert (root / name / "tests" / "cases.md").is_file()

@@ -40,6 +40,28 @@ test("approves, posts and downloads evidence from real services", async ({ page 
   expect((await downloaded).suggestedFilename()).toMatch(/^verification-.*\.json$/);
 });
 
+test("prepares a supplier advance in the accessible invoice workspace", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await demo(page);
+  await page.getByRole("button", { name: "Workspace menu" }).click();
+  await page.getByRole("link", { name: "Invoices", exact: true }).click();
+  const register = page.getByRole("region", { name: "Advances and credit notes" });
+  await register.getByText("Prepare a credit register draft").click();
+  await expect(register.getByLabel("Action")).toHaveValue("advance");
+  await register.getByLabel("Counterparty").fill("Browser Credit Supplier");
+  await register.getByLabel("Reference").fill(`WEB-ADV-${Date.now()}`);
+  await register.getByLabel("Posting date").fill("2026-07-22");
+  await register.getByLabel("Amount in INR").fill("60.00");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const audit = await new AxeBuilder({ page }).include("#main-content")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(audit.violations).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("advance-draft-mobile.png"), fullPage: true });
+  await register.getByRole("button", { name: "Prepare draft" }).click();
+  await expect(page.getByRole("heading", { name: /^Advance WEB-ADV-/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve reviewed entry" })).toHaveCount(0);
+});
+
 test("desktop, tablet and mobile layouts with accessibility checks", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1024 });
   await page.goto("/");
