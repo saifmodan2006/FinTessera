@@ -16,6 +16,7 @@ from .db import database, migrate
 from .demo import seed
 from .ledger import LedgerError, token_hash
 from .models import Account, Identity, Period, Workspace
+from .setup_check import PROFILES
 
 
 def main():
@@ -37,7 +38,10 @@ def main():
     assistant.add_argument("value", nargs="?")
     assistant.add_argument("--provider", default="deterministic")
     assistant.add_argument("--consent-to-share-synthetic-prompt", action="store_true")
-    commands.add_parser("doctor", help="Check the configured API")
+    doctor = commands.add_parser("doctor", help="Check the API or guide installation for a setup profile")
+    doctor.add_argument("--setup", choices=PROFILES, help="Run read-only checks for the selected profile")
+    doctor.add_argument("--skills-root", type=Path, default=Path("skills"))
+    doctor.add_argument("--check-erpnext", action="store_true", help="Probe the configured ERPNext reader")
     commands.add_parser("reports", help="Read the trial balance and statements")
     commands.add_parser("invoices", help="Read posted invoice balances")
     commands.add_parser("workflows", help="List saved workflow versions")
@@ -79,6 +83,14 @@ def main():
     serve.add_argument("--port", type=int, default=8088)
     args = parser.parse_args()
     try:
+        if args.command == "doctor" and args.setup:
+            from .setup_check import check
+
+            results = check(args.setup, args.skills_root, args.check_erpnext, lambda: request(args))
+            print(json.dumps(results, indent=2))
+            if not results["ready"]:
+                raise SystemExit(1)
+            return
         if args.command == "skills":
             from .skill_registry import discover, inspect, install, remove
             if args.action == "inspect":
