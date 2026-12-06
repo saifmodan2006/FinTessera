@@ -10,3 +10,5 @@ For an aging request, ask for the reporting date if it is absent. If the MCP cli
 For purchase matching, gather the normalized purchase order lines, goods receipts, and supplier invoice net lines. If the MCP client offers `compare_purchase_documents`, submit those records together. Review receipt quantities, unit price differences, and invoice arithmetic separately. Refer mismatched suppliers, missing lines, or unavailable evidence to an accountant. Route any draft to the existing approval workflow.
 
 See the [example](examples/example.md) and [test](tests/cases.md).
+
+For a supplier statement, use `reconcile_counterparty_statement` if available. Supply purchase direction, the exact supplier identity, statement date and itemized INR minor-unit balances. Inspect every unmatched reference and journal before proposing any adjustment through the separate approval workflow.

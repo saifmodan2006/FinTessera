@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import type { Api, Run, WorkspaceIdentity } from "./types";
 import { json, money } from "./types";
 import { Resource, Table } from "./workspace";
+import { StatementReview } from "./statement-review";
 
 type InvoiceBalance = {
   id: string; number: string; party: string; direction: "purchase" | "sale";
@@ -100,5 +101,6 @@ export function Invoices({ api, identity, version, review }: {
               : "—"
           ])} empty="No posted invoices match the selected type." />}</Resource>
     </section>
+    <StatementReview api={api} />
   </>;
 }

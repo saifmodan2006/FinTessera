@@ -25,7 +25,7 @@ def test_mcp_stdio_discovery_and_execution(tmp_path):
                 init = await session.initialize()
                 assert init.serverInfo.name == "FinTessera"
                 tools = (await session.list_tools()).tools
-                assert len(tools) == 20
+                assert len(tools) == 21
                 assert {"list_posted_invoices", "list_exceptions", "get_evidence_graph"} <= {tool.name for tool in tools}
                 assert not (await session.call_tool("list_exceptions", {})).isError
                 assert all(tool.annotations.readOnlyHint for tool in tools)
@@ -36,6 +36,12 @@ def test_mcp_stdio_discovery_and_execution(tmp_path):
                 matched = await session.call_tool("compare_purchase_documents", {"documents": purchase_example()})
                 assert not matched.isError
                 assert matched.structuredContent["status"] == "matched"
+                statement = await session.call_tool("reconcile_counterparty_statement", {"statement": {
+                    "party": "Unrecorded Supplier", "direction": "purchase", "as_of": "2026-07-12", "currency": "INR",
+                    "lines": [{"invoice": "EXT-1", "outstanding_minor": 500}],
+                }})
+                assert not statement.isError
+                assert statement.structuredContent["lines"][0]["status"] == "statement_only"
                 assert not (await session.call_tool("list_accounting_checks", {})).isError
                 assert not (await session.call_tool("list_accounting_check_skills", {})).isError
                 connector = await session.call_tool("inspect_connector", {"connector": "erpnext"})

@@ -115,6 +115,9 @@ td { font-size:.87rem; }
 td:last-child,th:last-child { padding-right:19px; }
 .upload-panel { padding:22px; display:flex; gap:14px; }
 .upload-panel form { max-width:470px; display:grid; gap:5px; }
+.statement-upload { display:grid; gap:8px; }
+.statement-upload h2,.statement-upload p { margin:0; }
+.statement-upload input { max-width:100%; }
 .upload-panel p { color:var(--muted); }
 .review-panel details,.digest,.review-panel .actions { padding:0 19px; }
 .review-panel details { margin-top:13px; }

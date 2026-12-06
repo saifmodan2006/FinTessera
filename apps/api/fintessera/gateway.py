@@ -14,6 +14,7 @@ from .evidence_graph import report_sources, trace
 from .exceptions import inbox
 from .subledger import AgingReport, InvoiceDirection, aging, invoice_balances
 from .procurement import PurchaseMatch, compare as compare_purchase
+from .statements import Statement, StatementReport, reconcile
 from .workflows import runs as workflow_runs
 from .ledger import authenticate, chart, readback, report, simulate, verification
 from .models import Workspace
@@ -122,6 +123,12 @@ def server():
         """Report payable or receivable aging in INR minor units as of an explicit date."""
         with read() as db:
             return aging(db, tenant, direction, as_of)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def reconcile_counterparty_statement(statement: Statement) -> StatementReport:
+        """Compare a supplier or customer open-item statement in INR at its reporting date."""
+        with read() as db:
+            return reconcile(db, tenant, statement)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def compare_purchase_documents(documents: PurchaseMatch) -> dict[str, Any]:
