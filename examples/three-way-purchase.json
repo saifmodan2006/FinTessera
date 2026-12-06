@@ -1,0 +1,16 @@
+{
+  "order": "PO-7",
+  "supplier": "Synthetic Supplier",
+  "currency": "INR",
+  "order_lines": [{"number": "1", "item": "SAMPLE-A", "quantity": 10, "unit_minor": 125}],
+  "receipts": [
+    {"reference": "GR-30", "order": "PO-7", "supplier": "Synthetic Supplier", "order_line": "1",
+     "item": "SAMPLE-A", "quantity": 4},
+    {"reference": "GR-31", "order": "PO-7", "supplier": "Synthetic Supplier", "order_line": "1",
+     "item": "SAMPLE-A", "quantity": 6}
+  ],
+  "invoices": [
+    {"reference": "SUP-11", "order": "PO-7", "supplier": "Synthetic Supplier", "order_line": "1",
+     "item": "SAMPLE-A", "quantity": 10, "unit_minor": 125, "net_minor": 1250}
+  ]
+}
