@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AccountingAssistant } from "./accounting-assistant";
 import { Resource, Table } from "./workspace";
 import type { Api } from "./types";
 
@@ -22,6 +23,7 @@ export function Agents({ api }: { api: Api }) {
   }
 
   return <>
+    <AccountingAssistant api={api} />
     <section className="panel"><div className="panel-heading"><h2>Available agents</h2></div>
       <Resource<Agent[]> api={api} path="/agents" version={0}>{items => <Table
         headings={["Agent", "Tool", "Permission", "Action"]}

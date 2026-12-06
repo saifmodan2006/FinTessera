@@ -12,7 +12,7 @@ from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import access, agents, bank_feed, evidence_graph, exceptions, fx, gst, intake, ledger, scheduler, subledger, workflows
+from . import access, agents, assistant, bank_feed, evidence_graph, exceptions, fx, gst, intake, ledger, scheduler, subledger, workflows
 from .connectors import capabilities
 from .db import database, migrate
 from .demo import seed
@@ -56,7 +56,7 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         yield
         engine.dispose()
 
-    app = FastAPI(title="FinTessera", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="FinTessera", version="0.4.0", lifespan=lifespan)
     bearer = HTTPBearer(auto_error=False)
     throttle = access.LoginThrottle()
 
@@ -132,6 +132,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def reports(db: Db, actor: Actor, through: date | None = None):
         return ledger.report(db, actor.tenant, through)
 
+    @app.get("/reports/evidence")
+    def report_evidence(db: Db, actor: Actor, through: date | None = None):
+        return evidence_graph.report_sources(db, actor.tenant, through)
+
     @app.get("/overview")
     def overview(db: Db, actor: Actor):
         totals = ledger.report(db, actor.tenant)
@@ -190,6 +194,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     @app.post("/fx/invoices", status_code=201)
     def prepare_foreign_invoice(data: fx.ForeignInvoice, db: Db, actor: Actor):
         return run_info(fx.invoice(db, actor, data))
+
+    @app.post("/fx/settlements", status_code=201)
+    def prepare_foreign_settlement(data: fx.Settlement, db: Db, actor: Actor):
+        return run_info(fx.draft_settlement(db, actor, data))
 
     @app.get("/invoices")
     def invoices(db: Db, actor: Actor, through: date | None = None):
@@ -296,6 +304,26 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     @app.post("/agents/{name}")
     def agent_run(name: str, db: Db, actor: Actor):
         return agents.run(db, actor, name)
+
+    @app.get("/assistant/providers")
+    def assistant_providers(db: Db, actor: Actor):
+        return assistant.catalog(db, actor)
+
+    @app.get("/assistant/runs")
+    def assistant_history(db: Db, actor: Actor):
+        return assistant.history(db, actor)
+
+    @app.post("/assistant/runs", status_code=201)
+    def assistant_plan(task: assistant.Task, db: Db, actor: Actor):
+        return assistant.create(db, actor, task)
+
+    @app.get("/assistant/runs/{run_id}")
+    def assistant_get(run_id: UUID, db: Db, actor: Actor):
+        return assistant.view(assistant.find(db, actor, run_id))
+
+    @app.post("/assistant/runs/{run_id}/execute")
+    def assistant_execute(run_id: UUID, db: Db, actor: Actor):
+        return assistant.execute(db, actor, run_id)
 
     @app.get("/connectors")
     def connectors(actor: Actor):

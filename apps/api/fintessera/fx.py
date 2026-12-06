@@ -2,13 +2,14 @@
 
 from decimal import Decimal, ROUND_HALF_EVEN, localcontext
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import Field
 
-from . import ledger
+from . import ledger, subledger
 from .documents import prepare_invoice
-from .models import Base
-from .schemas import Input, Invoice, LIMIT, PostingDate, Reference
+from .models import Account, Base
+from .schemas import Input, Invoice, LIMIT, PostingDate, Proposal, Reference
 from sqlalchemy import Date, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 from datetime import date
@@ -46,6 +47,17 @@ class ForeignInvoice(Quote):
     number: Reference
     party: Reference
     direction: Literal["sale", "purchase"]
+
+
+class Settlement(Quote):
+    invoice_id: UUID
+    reference: Reference
+
+
+FX_ACCOUNTS = {
+    "4100": ("Realized foreign exchange gain", "revenue"),
+    "5100": ("Realized foreign exchange loss", "expense"),
+}
 
 
 def describe(row):
@@ -94,3 +106,67 @@ def invoice(db, actor, data):
                         currency="INR", total=f"{minor // 100}.{minor % 100:02d}")
     source = ledger.digest({"origin": "foreign_invoice", "input": data.model_dump(mode="json"), "fx": quote})
     return prepare_invoice(db, actor, canonical, source, {"fx": quote})
+
+
+def settlement(db, tenant, data):
+    invoice_id = str(data.invoice_id)
+    invoice = subledger.verify_payment(db, tenant, invoice_id, 0, data.booked)
+    original = invoice.get("fx")
+    if not original or original["rate"]["currency"] != data.currency:
+        raise ledger.LedgerError("Settlement currency must match the foreign invoice", 409)
+    previous = list(subledger.active_allocations(db, tenant, invoice_id))
+    if any(item.evidence["kind"] != "fx_payment" for item in previous):
+        raise ledger.LedgerError("Reverse existing INR allocations before applying foreign settlements", 409)
+    prior_minor = sum(item.evidence["settlement"]["original_minor"] for item in previous)
+    quote = convert(db, tenant, data)
+    cumulative = prior_minor + quote["original_minor"]
+    if cumulative > original["original_minor"]:
+        raise ledger.LedgerError("Settlement exceeds the outstanding foreign amount", 409)
+    with localcontext() as ctx:
+        ctx.prec = 40
+        cumulative_base = (Decimal(invoice["total"]) * cumulative / original["original_minor"]).quantize(
+            Decimal("1"), rounding=ROUND_HALF_EVEN)
+    carrying = int(cumulative_base) - invoice["paid"]
+    if not 0 < carrying <= invoice["remaining"]:
+        raise ledger.LedgerError("Settlement does not release a positive remaining INR carrying amount", 409)
+    cash = quote["base_minor"]
+    purchase = invoice["direction"] == "purchase"
+    gain = carrying - cash if purchase else cash - carrying
+    lines = ([{"account": "2000", "debit": carrying}, {"account": "1000", "credit": cash}] if purchase
+             else [{"account": "1000", "debit": cash}, {"account": "1100", "credit": carrying}])
+    if gain > 0:
+        lines.append({"account": "4100", "credit": gain})
+    if gain < 0:
+        lines.append({"account": "5100", "debit": -gain})
+    proposal = Proposal(booked=data.booked, memo=f"Foreign settlement for {invoice['number']}", lines=lines)
+    evidence = {"kind": "fx_payment", "invoice_id": invoice_id, "amount": carrying,
+                "reference": data.reference, "settlement": quote, "invoice_rate": original["rate"],
+                "foreign_remaining_minor": original["original_minor"] - cumulative,
+                "realized_gain_loss_minor": gain, "request": data.model_dump(mode="json")}
+    return proposal, evidence
+
+
+def draft_settlement(db, actor, data):
+    ledger.require(actor, "preparer")
+    ledger.lock_workspace(db, actor.tenant)
+    proposal, evidence = settlement(db, actor.tenant, data)
+    for line in proposal.lines:
+        if line.account in FX_ACCOUNTS:
+            name, kind = FX_ACCOUNTS[line.account]
+            account = db.get(Account, (actor.tenant, line.account))
+            if account is None:
+                db.add(Account(tenant=actor.tenant, code=line.account, name=name, kind=kind))
+            elif (account.name, account.kind) != (name, kind):
+                raise ledger.LedgerError("The expected FX gain or loss account code is already in use", 409)
+    db.flush()
+    run = ledger.prepare(db, actor, f"payment:{data.reference.casefold()}", proposal, evidence)
+    db.flush()
+    db.add(subledger.Allocation(tenant=actor.tenant, payment_run=run.id, invoice_run=evidence["invoice_id"],
+                                amount=evidence["amount"]))
+    return run
+
+
+def validate_settlement(db, run, approved):
+    proposal, evidence = settlement(db, run.tenant, Settlement.model_validate(run.evidence["request"]))
+    if proposal != approved or evidence != run.evidence:
+        raise ledger.LedgerError("Foreign settlement changed. Prepare a fresh draft for the current balance", 409)

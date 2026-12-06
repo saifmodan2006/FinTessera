@@ -15,7 +15,9 @@ export class FinTessera {
 
   async #request(path, payload) {
     const headers = { Authorization: `Bearer ${this.#token}` };
-    const options = { headers, redirect: "error", signal: AbortSignal.timeout(10000) };
+    const options = { headers, redirect: "error", signal: AbortSignal.timeout(
+      path === "/assistant/runs" && payload !== undefined ? 65000 : 10000
+    ) };
     if (payload !== undefined) {
       options.method = "POST";
       headers["Content-Type"] = "application/json";
@@ -33,6 +35,10 @@ export class FinTessera {
   }
   invoices() { return this.#request("/invoices"); }
   exceptions() { return this.#request("/exceptions"); }
+  assistantProviders() { return this.#request("/assistant/providers"); }
+  planChecks(task) { return this.#request("/assistant/runs", task); }
+  runChecks(id) { return this.#request("/assistant/runs/" + encodeURIComponent(id) + "/execute", {}); }
+  getCheckRun(id) { return this.#request("/assistant/runs/" + encodeURIComponent(id)); }
   workflowRuns() { return this.#request("/workflow-runs"); }
   workflowSchedules() { return this.#request("/workflow-schedules"); }
   quoteForeign(quote) { return this.#request("/fx/quote", quote); }

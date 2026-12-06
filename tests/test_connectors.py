@@ -49,3 +49,23 @@ def test_erpnext_requires_https_and_does_not_follow_redirects():
     with pytest.raises(LedgerError):
         adapter(redirect).invoices()
     assert len(calls) == 1
+
+
+def test_erpnext_reads_company_and_ledger_with_currency_boundary():
+    def respond(request):
+        filters = json.loads(request.url.params["filters"])
+        if request.url.path.endswith("/Company"):
+            assert filters == [["name", "=", "Riverstone"]]
+            return httpx.Response(200, json={"data": [{"name": "Riverstone", "default_currency": "INR"}]})
+        assert request.url.path.endswith("/GL Entry")
+        assert filters == [["company", "=", "Riverstone"], ["is_cancelled", "=", 0]]
+        return httpx.Response(200, json={"data": [{"name": "GL-01", "company": "Riverstone",
+            "posting_date": "2026-07-08", "account": "Bank", "voucher_type": "Journal Entry",
+            "voucher_no": "JRN-01", "debit": "100.09", "credit": 0, "is_cancelled": 0}]})
+
+    [entry] = adapter(respond).general_ledger()
+    assert entry.debit_minor == 10009
+    assert entry.credit_minor == 0
+    assert entry.currency == "INR"
+    with pytest.raises(LedgerError):
+        adapter(lambda _: httpx.Response(200, json={"data": [{"name": "Riverstone", "default_currency": "USD"}]})).general_ledger()

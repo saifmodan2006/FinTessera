@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 developer preview · 2026-12-06
+
+- Added a conversational workspace with persisted plans, explicit execution and provider-backed tool selection for synthetic workspaces.
+- Added duplicate review, report evidence, expense movement, foreign exposure and journal integrity checks.
+- Added original-currency partial settlement with dated INR cash, realized gain or loss, authorization revalidation and reversal evidence.
+- Added MCP discovery and execution for deterministic accounting checks, SDK and CLI commands, and ERPNext company and general-ledger reads.
+
 ## 0.3.0 developer preview · 2026-12-06
 
 - Operator-enrolled workspace accounts with expiring, revocable cookies and separate credential scopes.

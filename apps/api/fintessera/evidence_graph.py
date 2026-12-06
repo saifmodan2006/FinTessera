@@ -1,10 +1,12 @@
 """Trace a posted journal to its review, approvals and payment or bank links."""
 
-from sqlalchemy import select
+from datetime import date
+
+from sqlalchemy import and_, func, select
 
 from . import ledger
 from .bank_feed import GroupedMatch
-from .models import BankRow, Event
+from .models import BankRow, Event, Journal, Line
 from .subledger import Allocation
 
 
@@ -40,4 +42,26 @@ def trace(db, tenant, journal_id):
         nodes.append({"id": link.invoice_run, "kind": "invoice", "label": "Allocated invoice",
                       "detail": {"allocated_minor": link.amount}})
         edges.append({"from": journal_id, "to": link.invoice_run, "relation": "allocated_to"})
+    if run.evidence.get("kind") == "fx_payment":
+        nodes.append({"id": "exchange", "kind": "fx_settlement", "label": "Dated FX settlement",
+                      "detail": {"quote": run.evidence["settlement"], "invoice_rate": run.evidence["invoice_rate"],
+                                 "carrying_minor": run.evidence["amount"],
+                                 "realized_gain_loss_minor": run.evidence["realized_gain_loss_minor"]}})
+        edges.append({"from": journal_id, "to": "exchange", "relation": "valued_at"})
     return {"journal": journal_id, "currency": journal["currency"], "nodes": nodes, "edges": edges}
+
+
+def report_sources(db, tenant, through=None):
+    totals = ledger.report(db, tenant, through)
+    contributions = (select(Line.account, Journal.id, Journal.booked,
+                            func.sum(Line.debit), func.sum(Line.credit))
+                     .join(Journal, and_(Journal.tenant == Line.tenant, Journal.id == Line.journal_id))
+                     .where(Line.tenant == tenant, Journal.booked <= (through or date.max))
+                     .group_by(Line.account, Journal.id, Journal.booked)
+                     .order_by(Journal.booked.desc(), Journal.id, Line.account))
+    rows = db.execute(contributions.limit(101)).all()
+    return {"totals": totals, "contribution_limit": 100, "truncated": len(rows) > 100,
+            "contributions": [{"account": account, "journal": journal, "booked": booked.isoformat(),
+                               "debit_minor": int(debit), "credit_minor": int(credit),
+                               "trace_path": f"/journals/{journal}/evidence-graph"}
+                              for account, journal, booked, debit, credit in rows[:100]]}

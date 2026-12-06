@@ -66,7 +66,8 @@ def invoice_summary(run, journal_id, booked, paid):
     total = to_minor(fields["total"])
     return {"id": run.id, "journal_id": journal_id, "direction": fields["direction"], "number": fields["number"],
             "party": fields["party"], "booked": booked.isoformat(), "total": total, "paid": paid,
-            "remaining": total - paid, "currency": fields["currency"]}
+            "remaining": total - paid, "currency": fields["currency"],
+            **({"fx": run.evidence["fx"]} if "fx" in run.evidence else {})}
 
 
 def invoice_balances(db, tenant, through=None):
@@ -106,11 +107,28 @@ def verify_payment(db, tenant, invoice_id, amount, booked):
     return invoice
 
 
+def active_allocations(db, tenant, invoice_id):
+    posted = active_journals(tenant, date.max)
+    return db.scalars(
+        select(Run).join(posted, and_(Run.tenant == posted.c.tenant, Run.id == posted.c.run_id))
+        .join(Allocation, and_(Run.tenant == Allocation.tenant, Run.id == Allocation.payment_run))
+        .where(Allocation.tenant == tenant, Allocation.invoice_run == invoice_id)
+    )
+
+
+def verify_base_payment(db, tenant, invoice_id, amount, booked):
+    invoice = verify_payment(db, tenant, invoice_id, amount, booked)
+    if "fx" in invoice and any(run.evidence["kind"] == "fx_payment"
+                               for run in active_allocations(db, tenant, invoice_id)):
+        raise ledger.LedgerError("Use foreign settlement for this invoice", 409)
+    return invoice
+
+
 def draft_payment(db, actor, data: Payment):
     ledger.require(actor, "preparer")
     ledger.lock_workspace(db, actor.tenant)
     invoice_id = str(data.invoice_id)
-    invoice = verify_payment(db, actor.tenant, invoice_id, data.amount, data.booked)
+    invoice = verify_base_payment(db, actor.tenant, invoice_id, data.amount, data.booked)
     purchase = invoice["direction"] == "purchase"
     debit, credit = ("2000", "1000") if purchase else ("1000", "1100")
     proposal = Proposal(booked=data.booked, memo=f"Payment for {invoice['number']}",
@@ -124,12 +142,18 @@ def draft_payment(db, actor, data: Payment):
 
 
 def validate_posting(db, run, proposal):
-    if run.evidence.get("kind") == "payment":
+    kind = run.evidence.get("kind")
+    if kind in ("payment", "fx_payment"):
         link = db.get(Allocation, (run.tenant, run.id))
         if (link is None or link.invoice_run != run.evidence["invoice_id"]
                 or link.amount != run.evidence["amount"]):
             raise ledger.LedgerError("Payment allocation evidence does not match", 409)
-        verify_payment(db, run.tenant, link.invoice_run, link.amount, proposal.booked)
+        if kind == "fx_payment":
+            from .fx import validate_settlement
+
+            validate_settlement(db, run, proposal)
+        else:
+            verify_base_payment(db, run.tenant, link.invoice_run, link.amount, proposal.booked)
     if run.reversal_of:
         original = db.get(Journal, (run.tenant, run.reversal_of))
         if original and applied(db, run.tenant, original.run_id, date.max):

@@ -22,10 +22,15 @@ test("requests carry scoped auth and encode inputs", async t => {
   await sdk.verify("abc/def");
   await sdk.workflowSchedules();
   await sdk.quoteForeign({ booked:"2026-07-08", currency:"USD", amount:"1.00" });
+  await sdk.assistantProviders();
+  await sdk.planChecks({ request: "Check trial balance" });
+  await sdk.runChecks("example/id");
   assert.deepEqual(requests.map(item => item.slice(0, 3)), [
     ["GET", "/workspace", "Bearer fixture"], ["GET", "/reports?through=2026-07-08", "Bearer fixture"],
     ["POST", "/simulate", "Bearer fixture"], ["GET", "/journals/abc%2Fdef/verification", "Bearer fixture"],
     ["GET", "/workflow-schedules", "Bearer fixture"], ["POST", "/fx/quote", "Bearer fixture"],
+    ["GET", "/assistant/providers", "Bearer fixture"], ["POST", "/assistant/runs", "Bearer fixture"],
+    ["POST", "/assistant/runs/example%2Fid/execute", "Bearer fixture"],
   ]);
   assert.deepEqual(JSON.parse(requests[2][3]), { booked:"2026-07-08" });
 });

@@ -1,0 +1,1 @@
+Verify approved partial and final settlements with different dated rates. Reverse the final settlement and verify that the outstanding carrying amount is restored. The executable coverage lives in tests/test_fx_settlement.py.

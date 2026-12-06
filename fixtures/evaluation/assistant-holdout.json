@@ -1,0 +1,74 @@
+[
+  {
+    "id": "customer-debt",
+    "request": "Show outstanding customer payments.",
+    "agents": [
+      "accounts-receivable"
+    ],
+    "status": "completed"
+  },
+  {
+    "id": "bank-review",
+    "request": "Reconcile the bank statement.",
+    "agents": [
+      "bank-reconciliation"
+    ],
+    "status": "review_required"
+  },
+  {
+    "id": "report-source",
+    "request": "Show the evidence supporting this financial report.",
+    "agents": [
+      "financial-reporting",
+      "report-evidence"
+    ],
+    "status": "completed"
+  },
+  {
+    "id": "duplicate-candidates",
+    "request": "Find duplicate bank transactions.",
+    "agents": [
+      "duplicate-review"
+    ],
+    "status": "completed"
+  },
+  {
+    "id": "explicit-multi-step",
+    "request": "Check the trial balance and outstanding supplier invoices.",
+    "agents": [
+      "audit",
+      "accounts-payable"
+    ],
+    "status": "completed"
+  },
+  {
+    "id": "unsupported",
+    "request": "Tell me a weather forecast for tomorrow.",
+    "agents": [],
+    "status": "needs_clarification"
+  },
+  {
+    "id": "expense-explanation",
+    "request": "Explain why expenses increased.",
+    "agents": [
+      "expense-movement"
+    ],
+    "status": "completed"
+  },
+  {
+    "id": "foreign-carrying-amount",
+    "request": "Review foreign currency exposure.",
+    "agents": [
+      "foreign-exposure"
+    ],
+    "status": "completed"
+  },
+  {
+    "id": "posted-readback",
+    "request": "Verify posted journals against their approved vouchers.",
+    "agents": [
+      "source-integrity"
+    ],
+    "status": "completed"
+  }
+]

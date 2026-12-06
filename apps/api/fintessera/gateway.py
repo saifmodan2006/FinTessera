@@ -7,10 +7,10 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from . import access, fx, ledger, scheduler
+from . import access, agents, fx, ledger, scheduler
 from .db import database
 from .connectors import capabilities
-from .evidence_graph import trace
+from .evidence_graph import report_sources, trace
 from .exceptions import inbox
 from .subledger import invoice_balances
 from .workflows import runs as workflow_runs
@@ -45,6 +45,24 @@ def server():
             workspace = db.get(Workspace, tenant)
             return [{"id": workspace.id, "name": workspace.name, "currency": workspace.currency,
                      "synthetic": workspace.synthetic}]
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def list_accounting_checks() -> list[dict[str, Any]]:
+        """Discover the authorized deterministic accounting checks."""
+        with read():
+            return agents.catalog()
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def run_accounting_check(name: str) -> dict[str, Any]:
+        """Run one catalogued check on this tenant and return its findings."""
+        with read() as db:
+            return agents.run_for_workspace(db, tenant, name)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_report_evidence(through: date | None = None) -> dict[str, Any]:
+        """Return report balances and a bounded set of contributing journal lines."""
+        with read() as db:
+            return report_sources(db, tenant, through)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_chart_of_accounts() -> list[ChartAccount]:

@@ -91,6 +91,25 @@ test("reviews agents, integration status, and normalized GST evidence", async ({
   await page.screenshot({path:testInfo.outputPath("bank-reconciliation.png"), fullPage:true});
 });
 
+test("plans and runs accounting checks and reopens the saved evidence", async ({ page }, testInfo) => {
+  await demo(page);
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  const request = "Review the trial balance and outstanding customer payments.";
+  await page.getByLabel("What would you like to check?").fill(request);
+  await page.getByRole("button", { name: "Propose checks" }).click();
+  await expect(page.getByRole("heading", { name: "Execution plan" })).toBeVisible();
+  await expect(page.getByText("accounts receivable", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Run approved checks" }).click();
+  await page.getByText("audit findings", { exact: false }).click();
+  await expect(page.locator("details[open]")).toContainText('"balanced": true');
+  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await page.getByRole("button", { name: request, exact: true }).first().click();
+  await expect(page.getByText("audit findings", { exact: false })).toBeVisible();
+  await page.getByText("audit findings", { exact: false }).click();
+  await page.screenshot({ path: testInfo.outputPath("accounting-assistant.png"), fullPage: true });
+});
+
 
 test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoints", async ({ page }, testInfo) => {
   await demo(page);

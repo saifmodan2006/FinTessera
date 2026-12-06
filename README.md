@@ -32,8 +32,9 @@ Open [API documentation](http://127.0.0.1:8088/docs) for endpoints and request s
 - Structured invoice imports with source hashes. Bank CSV review with exact cash matches, duplicates and uncategorized transactions.
 - Normalized purchase-to-GSTR-2B comparison with duplicate and discrepancy review.
 - Persistent review states, separate approver identity, token expiry, single-use posting and readback evidence.
-- Three deterministic agents, four portable accounting skills and six read-only stdio MCP tools.
-- Local database and CSV workflows. ERPNext sales invoice read at HTTP contract-fixture verification level.
+- Conversational plans over 13 accounting checks, 15 portable accounting skills and 16 reader-only stdio MCP tools.
+- Original-currency payments and partial invoice settlement with dated INR cash and realized exchange gains and losses.
+- ERPNext company, sales invoice and general-ledger reads with HTTP contract coverage.
 
 ## Development
 
@@ -77,3 +78,7 @@ Run the original and expanded scenarios together against isolated PostgreSQL ser
 Managed workspace members can sign in using an operator-enrolled account. The standalone parser container runs offline. The workspace now supports recurring read-side workflows, forward branching, limited spreadsheet imports and foreign invoice quotation with an exact dated rate.
 
 Read the [developer documentation](http://127.0.0.1:3017/docs), [release notes](docs/RELEASE-0.3.md), [security controls](docs/SECURITY-0.3.md), [connector guide](docs/CONNECTOR-DEVELOPMENT.md), and [roadmap](docs/ROADMAP.md). Run python scripts/golden.py --expanded --preview for the PostgreSQL developer-preview checks.
+
+## 0.4 developer preview
+
+Open **Agents** to propose accounting checks, review the selected tools, and run the plan. Use the deterministic planner without credentials or configure one of the supported inference providers for an explicitly synthetic workspace. The [agent ecosystem guide](docs/AGENT-ECOSYSTEM-0.4.md) covers provider setup, evaluation and FX settlements.

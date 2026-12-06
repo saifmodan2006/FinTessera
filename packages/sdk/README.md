@@ -11,3 +11,6 @@ console.log(balance.debits === balance.credits);
 ```
 
 Amounts are integer INR minor units. The SDK supports a reader credential and exposes no approval or posting methods.
+## Accounting assistant
+
+Call planChecks with a request and review the returned steps. After review, call runChecks with the plan ID. getCheckRun retrieves the persisted result. Use assistantProviders to discover the providers registered by the workspace API.

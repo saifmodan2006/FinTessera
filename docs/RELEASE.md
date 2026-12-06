@@ -1,5 +1,9 @@
 # Release preparation
 
+## 0.4.0 local developer preview
+
+Build the wheel, sdist, npm SDK tarball, MCP archive, skills bundle and inventories with `python scripts/release_preview.py`. Review the published scope in the [agent ecosystem guide](AGENT-ECOSYSTEM-0.4.md) and the latest outcomes in the [implementation status](IMPLEMENTATION-STATUS.md).
+
 ## 0.2.0 local preview
 
 The expansion builds a Python wheel and source archive, npm SDK tarball, Docker images and an eight-playbook skill bundle. The verification script for the GitHub composite action is included in source. See [the expansion guide](EXPANSION-0.2.md) for supported inputs and shareable test scope.

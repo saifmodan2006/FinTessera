@@ -220,7 +220,7 @@ const descriptions: Record<View, string> = {
   Approvals: "Review proposed entries before posting to the ledger.",
   Evidence: "Follow the audit history from preparation through verification.",
   Workflows: "Build versioned sequences and review durable execution checkpoints.",
-  Agents: "Run read-only accounting checks on this workspace.",
+  Agents: "Plan and run accounting checks on this workspace.",
   Integrations: "Inspect supported connector operations and their verification status.",
 };
 

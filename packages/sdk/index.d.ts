@@ -11,6 +11,15 @@ export type Simulation = { currency: "INR"; digest: string; changes: Record<stri
 export type Verification = { status: "verified" | "failed"; expected_digest: string; observed_digest: string;
   journal: Proposal & { id: string; run_id: string; source: string; reversal_of: string | null };
   source_evidence: Record<string, unknown>; prepared_by: string; approved_by: string | null };
+export type AssistantRun = {
+  id: string; request: string; status: "proposed" | "needs_clarification" | "completed" | "review_required";
+  steps: { agent: string; purpose: string; tool: string; skill: string; mcp_tool: string }[];
+  inference: { provider: string; requested_provider: string; model: string | null; model_calls: number;
+    usage: Record<string, number>; elapsed_ms?: number; fallback?: string };
+  accounting_impact: string; approval: string; clarification: string | null;
+  results?: { agent: string; tool: string; result: Record<string, unknown>; elapsed_ms?: number }[];
+  review?: string[];
+};
 
 export class FinTessera {
   constructor(options: { origin?: string; token: string });
@@ -19,6 +28,10 @@ export class FinTessera {
   invoices(): Promise<{id: string; journal_id: string; number: string; party: string; booked: string;
     currency: "INR"; direction: "purchase" | "sale"; total: number; paid: number; remaining: number}[]>;
   exceptions(): Promise<{kind: string; reference: string; title: string; state: string; action: string}[]>;
+  assistantProviders(): Promise<{ id: string; model: string | null }[]>;
+  planChecks(task: { request: string; provider?: string; synthetic_consent?: boolean; previous?: string }): Promise<AssistantRun>;
+  runChecks(id: string): Promise<AssistantRun>;
+  getCheckRun(id: string): Promise<AssistantRun>;
   workflowRuns(): Promise<{id: string; slug: string; version: number; status: string; checkpoint: number; results: unknown[]}[]>;
   workflowSchedules(): Promise<{id: string; slug: string; version: number; every_seconds: number; next_due: number; enabled: boolean}[]>;
   quoteForeign(quote: {booked: string; currency: "USD" | "EUR" | "GBP" | "JPY" | "BHD"; amount: string}):

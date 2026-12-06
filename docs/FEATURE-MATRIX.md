@@ -34,3 +34,14 @@
 | Automation | Eight deterministic agents, 12 portable skills, fingerprinted local install | Provider-backed tools, remote skills and dependency resolution |
 | Connectors | Internal ledger and bank CSV/OFX/XLSX, TallyPrime XML export and ERPNext fixture contracts | Authorized live tests and other named connectors |
 | Release | Local developer artifacts, docs site, CI candidate workflow and release checklist | Verified public owner, deployment environments, credentials and publication |
+
+## FinTessera 0.4 developer preview
+
+| Surface | Implemented | Open work |
+| --- | --- | --- |
+| Assistant | Consent-gated provider tool selection for synthetic prompts, validated deterministic fallback, saved and owner-scoped plans, actual accounting reads and review escalation | Private-workspace provider mode, model-authored drafts, document upload from chat, broader intent and date scoping, event-driven multi-agent workflows |
+| Accounting checks | 13 executable read checks, 15 portable skills and synthetic plan evaluations | Payroll, inventory, fixed assets, budgets, forecasting, statutory packs and registry dependency management |
+| FX | Dated original-currency partial settlements, INR carrying-basis release, realized FX and reversal evidence | Unrealized adjustment, reporting currency, foreign bank reconciliation |
+| Evidence and MCP | Account-to-journal contributions, 16 default stdio readers, existing optional draft tool | External source lineage, purpose-built client installs, registry publication |
+| Integrations | ERPNext company, submitted sales invoice and GL read contracts, TallyPrime XML fixtures, local CSV/OFX/XLSX | ERP product production verification, connector writes and additional authorized provider accounts |
+| Release | Local source and distribution packaging | Ownership and credentials for public registries, external security and accounting review |

@@ -30,6 +30,11 @@ def main():
     commands.add_parser("agents", help="List available deterministic agents")
     agent = commands.add_parser("agent", help="Run an agent against the authenticated workspace")
     agent.add_argument("name")
+    assistant = commands.add_parser("assistant", help="Plan or execute workspace accounting checks")
+    assistant.add_argument("action", choices=["providers", "history", "plan", "show", "execute"])
+    assistant.add_argument("value", nargs="?")
+    assistant.add_argument("--provider", default="deterministic")
+    assistant.add_argument("--consent-to-share-synthetic-prompt", action="store_true")
     commands.add_parser("doctor", help="Check the configured API")
     commands.add_parser("reports", help="Read the trial balance and statements")
     commands.add_parser("invoices", help="Read posted invoice balances")
@@ -40,6 +45,8 @@ def main():
     tally.add_argument("file", type=Path)
     tally.add_argument("--company", required=True)
     commands.add_parser("erpnext-invoices", help="Read one page of submitted INR ERPNext sales invoices")
+    commands.add_parser("erpnext-companies", help="Discover the configured ERPNext company")
+    commands.add_parser("erpnext-ledger", help="Read one page of ERPNext general ledger entries")
     commands.add_parser("mcp", help="Start the read-only MCP server over stdio")
     init = commands.add_parser("init", help="Initialize a private INR workspace and print its credentials")
     init.add_argument("name")
@@ -85,9 +92,12 @@ def main():
             from .tally import ledger_export
             print(json.dumps(ledger_export(args.file, args.company), indent=2))
             return
-        if args.command == "erpnext-invoices":
+        if args.command in ("erpnext-invoices", "erpnext-companies", "erpnext-ledger"):
             from .connectors import erpnext_from_env
-            print(json.dumps([item.model_dump(mode="json") for item in erpnext_from_env().invoices()], indent=2))
+            connector = erpnext_from_env()
+            read = {"erpnext-invoices": connector.invoices, "erpnext-companies": connector.companies,
+                    "erpnext-ledger": connector.general_ledger}[args.command]
+            print(json.dumps([item.model_dump(mode="json") for item in read()], indent=2))
             return
         if args.command == "mcp":
             from .gateway import main as run_gateway
@@ -169,13 +179,30 @@ def request(args):
         headers["Authorization"] = f"Bearer {token}"
     routes = {"doctor": "/health", "reports": "/reports", "runs": "/runs", "agents": "/agents",
               "invoices": "/invoices", "workflows": "/workflows", "exceptions": "/exceptions"}
-    with httpx.Client(base_url=api, headers=headers, timeout=10, trust_env=False) as client:
+    timeout = 65 if args.command == "assistant" and args.action == "plan" else 10
+    with httpx.Client(base_url=api, headers=headers, timeout=timeout, trust_env=False) as client:
         if args.command == "simulate":
             with args.file.open("rb") as file:
                 body = file.read(131073)
             response = client.post("/simulate", content=body, headers={"Content-Type": "application/json"})
         elif args.command == "agent":
             response = client.post(f"/agents/{args.name}", content=b"")
+        elif args.command == "assistant":
+            if args.action == "providers":
+                response = client.get("/assistant/providers")
+            elif args.action == "history":
+                response = client.get("/assistant/runs")
+            elif args.action == "plan":
+                if not args.value:
+                    raise LedgerError("Provide the task to plan")
+                response = client.post("/assistant/runs", json={"request": args.value, "provider": args.provider,
+                    "synthetic_consent": args.consent_to_share_synthetic_prompt})
+            else:
+                try:
+                    path = f"/assistant/runs/{valid_uuid(args.value or '')}"
+                except argparse.ArgumentTypeError as exc:
+                    raise LedgerError(str(exc)) from None
+                response = (client.get(path) if args.action == "show" else client.post(path + "/execute", content=b""))
         elif args.command == "evidence":
             response = client.get(f"/journals/{args.journal_id}/evidence-graph")
         elif args.command == "verify":

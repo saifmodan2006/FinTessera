@@ -9,6 +9,7 @@ import { Resource, Table } from "./workspace";
 type InvoiceBalance = {
   id: string; number: string; party: string; direction: "purchase" | "sale";
   booked: string; total: number; paid: number; remaining: number;
+  fx?: { rate: { currency: string }; original_precision: number };
 };
 
 export function Invoices({ api, identity, version, review }: {
@@ -16,6 +17,7 @@ export function Invoices({ api, identity, version, review }: {
 }) {
   const [direction, setDirection] = useState("all");
   const [invoice, setInvoice] = useState<InvoiceBalance>();
+  const [paymentUnit, setPaymentUnit] = useState("foreign");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
 
@@ -24,7 +26,8 @@ export function Invoices({ api, identity, version, review }: {
     if (!invoice) return;
     const values = new FormData(event.currentTarget);
     const raw = String(values.get("total")).trim();
-    if (!/^\d{1,11}(?:\.\d{1,2})?$/.test(raw)) {
+    const foreign = paymentUnit === "foreign" ? invoice.fx : undefined;
+    if (!foreign && !/^\d{1,11}(?:\.\d{1,2})?$/.test(raw)) {
       setError("Enter an INR amount with up to two decimal places.");
       return;
     }
@@ -33,9 +36,9 @@ export function Invoices({ api, identity, version, review }: {
     setError("");
     setWorking(true);
     try {
-      review(await api<Run>("/payments", json({
-        invoice_id: invoice.id, reference: values.get("reference"), booked: values.get("booked"), amount,
-      })));
+      const payment = { invoice_id: invoice.id, reference: values.get("reference"), booked: values.get("booked") };
+      review(await api<Run>(foreign ? "/fx/settlements" : "/payments", json(foreign
+        ? { ...payment, currency: foreign.rate.currency, amount: raw } : { ...payment, amount })));
     } catch (issue) { setError((issue as Error).message); }
     finally { setWorking(false); }
   }
@@ -51,7 +54,10 @@ export function Invoices({ api, identity, version, review }: {
       <p>{invoice.number} · {invoice.party} · {money(invoice.remaining)} remaining</p>
       <label>Payment reference<input name="reference" required maxLength={80} /></label>
       <label>Posting date<input name="booked" type="date" min={invoice.booked} required /></label>
-      <label>Amount in INR<input name="total" inputMode="decimal" required /></label>
+      {invoice.fx && <label>Payment currency<select value={paymentUnit} onChange={event => setPaymentUnit(event.target.value)}>
+        <option value="foreign">{invoice.fx.rate.currency}</option><option value="base">INR</option>
+      </select></label>}
+      <label>Amount in {invoice.fx && paymentUnit === "foreign" ? invoice.fx.rate.currency : "INR"}<input name="total" inputMode="decimal" required /></label>
       {error && <p role="alert" className="notice error">{error}</p>}
       <div className="actions"><button className="button primary" disabled={working}>Prepare allocation draft</button>
         <button type="button" className="button" onClick={() => setInvoice(undefined)}>Close</button></div>
@@ -64,7 +70,9 @@ export function Invoices({ api, identity, version, review }: {
             item.number, item.party, item.direction === "purchase" ? "Payable" : "Receivable",
             money(item.total), money(item.paid), money(item.remaining),
             identity.role === "preparer" && item.remaining > 0
-              ? <button className="button" type="button" key={item.id} onClick={() => { setError(""); setInvoice(item); }}>Allocate payment</button>
+              ? <button className="button" type="button" key={item.id} onClick={() => {
+                setError(""); setPaymentUnit("foreign"); setInvoice(item);
+              }}>Allocate payment</button>
               : "—"
           ])} empty="No posted invoices match the selected type." />}</Resource>
     </section>

@@ -62,7 +62,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   // Redirects are disabled so workspace credentials stay with the configured API.
   try {
     const response = await fetch(target, { method: request.method, headers, body, redirect: "manual",
-      cache: "no-store", signal: AbortSignal.timeout(intake ? 22000 : 10000) });
+      cache: "no-store", signal: AbortSignal.timeout(route === "assistant/runs" && request.method === "POST"
+        ? 65000 : intake ? 22000 : 10000) });
     if (login && response.ok) {
       const access = await response.json() as { token: string; expires: number };
       if (!access.token || !Number.isSafeInteger(access.expires)) {

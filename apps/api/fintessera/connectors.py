@@ -26,6 +26,23 @@ class InvoiceConnector(Protocol):
     def invoices(self) -> list[ExternalInvoice]: ...
 
 
+class ExternalCompany(Input):
+    name: str
+    default_currency: str
+
+
+class ExternalLedgerEntry(Input):
+    external_id: str
+    source_company: str
+    booked: date
+    voucher_type: str
+    voucher_no: str
+    account: str
+    currency: Literal["INR"] = "INR"
+    debit_minor: int
+    credit_minor: int
+
+
 def capabilities():
     return [
         {"id": "local", "capabilities": ["journal_read", "approved_post", "readback"],
@@ -34,7 +51,7 @@ def capabilities():
          "verification": "fixture tested"},
         {"id": "tallyprime-xml", "capabilities": ["local_ledger_master_export_read"],
          "verification": "XML export contract fixtures only"},
-        {"id": "erpnext", "capabilities": ["submitted_sales_invoice_read"],
+        {"id": "erpnext", "capabilities": ["company_discovery", "submitted_sales_invoice_read", "active_general_ledger_read"],
          "verification": "HTTP contract fixtures only"},
     ]
 
@@ -42,12 +59,13 @@ def capabilities():
 class ERPNext:
     fields = ["name", "company", "posting_date", "currency", "grand_total", "total_taxes_and_charges", "customer"]
 
-    def __init__(self, origin, api_key, api_secret, company, transport=None):
+    def __init__(self, origin, api_key, api_secret, company, transport=None, *, allow_loopback=False):
         try:
             url = httpx.URL(origin)
         except httpx.InvalidURL:
             raise LedgerError("ERPNext origin is invalid") from None
-        if (url.scheme != "https" or not url.host or url.userinfo or url.query or url.fragment
+        local_sandbox = allow_loopback and url.scheme == "http" and url.host in ("127.0.0.1", "::1")
+        if ((url.scheme != "https" and not local_sandbox) or not url.host or url.userinfo or url.query or url.fragment
                 or url.path != "/" or not api_key or not api_secret or not company.strip()):
             raise LedgerError("Use an HTTPS ERPNext origin and authorized read credentials with a company")
         if any(char.isspace() for char in api_key + api_secret):
@@ -58,17 +76,51 @@ class ERPNext:
         self.transport = transport
 
     def invoices(self):
+        return self.read("Sales%20Invoice", self.fields, [
+            ["company", "=", self.company], ["docstatus", "=", 1], ["is_return", "=", 0], ["currency", "=", "INR"],
+        ], "posting_date desc, name asc", lambda row: ExternalInvoice(
+            external_id=row["name"], source_company=self.company_scope(row["company"]), booked=row["posting_date"],
+            currency=row["currency"], total_minor=minor(row["grand_total"]),
+            total_tax_minor=minor(row["total_taxes_and_charges"]), customer=row["customer"]))
+
+    def companies(self):
+        return self.read("Company", ["name", "default_currency"], [["name", "=", self.company]], "name asc",
+                         lambda row: ExternalCompany(name=self.company_scope(row["name"]),
+                                                     default_currency=row["default_currency"]))
+
+    def general_ledger(self):
+        companies = self.companies()
+        if len(companies) != 1 or companies[0].default_currency != "INR":
+            raise LedgerError("The configured INR company is unavailable to this credential", 409)
+        return self.read("GL%20Entry", ["name", "company", "posting_date", "account", "voucher_type",
+                                        "voucher_no", "debit", "credit", "is_cancelled"],
+                         [["company", "=", self.company], ["is_cancelled", "=", 0]],
+                         "posting_date desc, name asc", self.ledger_row)
+
+    def ledger_row(self, row):
+        if type(row["is_cancelled"]) is not int or row["is_cancelled"] != 0:
+            raise ValueError
+        return ExternalLedgerEntry(external_id=row["name"], source_company=self.company_scope(row["company"]),
+                                   booked=row["posting_date"], account=row["account"], voucher_type=row["voucher_type"],
+                                   voucher_no=row["voucher_no"], debit_minor=minor(row["debit"]),
+                                   credit_minor=minor(row["credit"]))
+
+    def company_scope(self, name):
+        if name != self.company:
+            raise LedgerError("ERPNext returned data outside the configured company", 502)
+        return name
+
+    def read(self, resource, fields, filters, order_by, normalize):
         params = {
-            "fields": json.dumps(self.fields),
-            "filters": json.dumps([["company", "=", self.company], ["docstatus", "=", 1],
-                                   ["is_return", "=", 0], ["currency", "=", "INR"]]),
+            "fields": json.dumps(fields),
+            "filters": json.dumps(filters),
             "limit_page_length": 100,
-            "order_by": "posting_date desc, name asc",
+            "order_by": order_by,
         }
         try:
             with httpx.Client(base_url=self.url, transport=self.transport, trust_env=False, timeout=8,
                               follow_redirects=False, headers=self.headers) as client:
-                with client.stream("GET", "/api/resource/Sales%20Invoice", params=params) as response:
+                with client.stream("GET", f"/api/resource/{resource}", params=params) as response:
                     response.raise_for_status()
                     raw = bytearray()
                     for chunk in response.iter_bytes():
@@ -78,20 +130,13 @@ class ERPNext:
             rows = json.loads(raw, parse_float=Decimal)["data"]
             if not isinstance(rows, list) or len(rows) > 100:
                 raise ValueError
-            invoices = [ExternalInvoice(external_id=row["name"], source_company=row["company"],
-                         booked=row["posting_date"], currency=row["currency"],
-                         total_minor=minor(row["grand_total"]),
-                         total_tax_minor=minor(row["total_taxes_and_charges"]),
-                         customer=row["customer"]) for row in rows]
-            if any(item.source_company != self.company for item in invoices):
-                raise LedgerError("ERPNext returned data outside the configured company", 502)
-            return invoices
+            return [normalize(row) for row in rows]
         except httpx.HTTPError:
             raise LedgerError("ERPNext read failed. Check the origin, credentials and service status", 502) from None
         except (KeyError, TypeError, ValueError, ValidationError, InvalidOperation, RecursionError) as exc:
             if isinstance(exc, LedgerError):
                 raise
-            raise LedgerError("ERPNext returned an unsupported invoice response", 502) from None
+            raise LedgerError("ERPNext returned an unsupported accounting response", 502) from None
 
 
 def minor(value):
