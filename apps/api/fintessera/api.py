@@ -56,7 +56,7 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         yield
         engine.dispose()
 
-    app = FastAPI(title="FinTessera", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="FinTessera", version="0.5.0", lifespan=lifespan)
     bearer = HTTPBearer(auto_error=False)
     throttle = access.LoginThrottle()
 
@@ -338,6 +338,14 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     @app.get("/workflows")
     def workflow_versions(db: Db, actor: Actor):
         return workflows.versions(db, actor.tenant)
+
+    @app.get("/workflows/{slug}/{version}/export")
+    def export_workflow(slug: Slug, version: Annotated[int, Field(ge=1)], db: Db, actor: Actor):
+        return workflows.export_definition(db, actor.tenant, slug, version)
+
+    @app.post("/workflows/{slug}/import", status_code=201)
+    def import_workflow(slug: Slug, data: workflows.ImportWorkflow, db: Db, actor: Actor):
+        return workflows.import_definition(db, actor, slug, data)
 
     @app.put("/workflows/{slug}", status_code=201)
     def save_workflow(slug: Slug, data: workflows.SaveWorkflow, db: Db, actor: Actor):

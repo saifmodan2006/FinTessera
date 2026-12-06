@@ -24,11 +24,14 @@ def test_mcp_stdio_discovery_and_execution(tmp_path):
                 init = await session.initialize()
                 assert init.serverInfo.name == "FinTessera"
                 tools = (await session.list_tools()).tools
-                assert len(tools) == 16
+                assert len(tools) == 18
                 assert {"list_posted_invoices", "list_exceptions", "get_evidence_graph"} <= {tool.name for tool in tools}
                 assert not (await session.call_tool("list_exceptions", {})).isError
                 assert all(tool.annotations.readOnlyHint for tool in tools)
                 assert not (await session.call_tool("list_accounting_checks", {})).isError
+                assert not (await session.call_tool("list_accounting_check_skills", {})).isError
+                connector = await session.call_tool("inspect_connector", {"connector": "erpnext"})
+                assert connector.structuredContent["verification"] == "HTTP contract fixtures only"
                 assert not (await session.call_tool("get_report_evidence", {})).isError
                 audited = await session.call_tool("run_accounting_check", {"name": "audit"})
                 assert audited.structuredContent["result"]["balanced"] is True

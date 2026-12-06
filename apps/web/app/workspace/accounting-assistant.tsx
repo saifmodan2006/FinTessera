@@ -15,8 +15,9 @@ type Plan = Item & {
   accounting_impact: string;
   approval: string;
   clarification: string | null;
+  planning?: { confidence: string; decision: string | null };
   inference: { provider: string; model: string | null; model_calls: number; fallback?: string;
-    elapsed_ms?: number; usage: Record<string, number> };
+    elapsed_ms?: number; usage: Record<string, number>; original_agents?: string[]; repair?: string };
 };
 
 function readable(value: string) {
@@ -95,6 +96,13 @@ export function AccountingAssistant({ api }: { api: Api }) {
         {plan.inference.elapsed_ms !== undefined && " · " + plan.inference.elapsed_ms + " ms"}.
       </p>
       {plan.inference.fallback && <p role="status">Used deterministic planning after {readable(plan.inference.fallback)}.</p>}
+      {plan.planning?.confidence === "model_only_requires_review" &&
+        <p role="status">Check that these suggested steps address your request before running them.</p>}
+      {plan.inference.original_agents && <details>
+        <summary>Inspect model tool selection</summary>
+        <p>{plan.inference.original_agents.map(readable).join(", ") || "The model selected no checks."}</p>
+        {plan.inference.repair && <p>Plan adjusted for {readable(plan.inference.repair)}.</p>}
+      </details>}
       {Object.keys(plan.inference.usage).length > 0 && <p>
         {Object.entries(plan.inference.usage).map(([key, value]) => readable(key) + " " + value).join(" · ")}
       </p>}

@@ -73,14 +73,14 @@ def review_intake(db, tenant):
     from .intake import DocumentReview
 
     rows = db.scalars(select(DocumentReview).where(DocumentReview.tenant == tenant,
-        DocumentReview.prepared_run.is_(None)).order_by(DocumentReview.created.desc()).limit(50))
+        DocumentReview.prepared_run.is_(None)).order_by(DocumentReview.created.desc()).limit(50)).all()
     issues = []
     for row in rows:
         fields = row.extraction["fields"]
         observed = {key: fields[key]["confidence"] for key in ("booked", "number", "currency", "total")
                     if fields[key]["confidence"] != "label_match"}
         issues.append({"document_id": row.id, "fields_to_check": observed, "notes": row.extraction["notes"]})
-    return {"items": issues, "scanned_limit": 50, "escalate": bool(issues)}
+    return {"items": issues, "documents_in_scope": len(rows), "scanned_limit": 50, "escalate": bool(issues)}
 
 
 def review_workflow_recovery(db, tenant):

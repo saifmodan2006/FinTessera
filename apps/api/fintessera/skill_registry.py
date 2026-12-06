@@ -1,6 +1,7 @@
 from hashlib import sha256
+from importlib.metadata import version
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 import re
 
 from .ledger import LedgerError
@@ -8,6 +9,19 @@ from .ledger import LedgerError
 
 FIELD = re.compile(r"^(name|description): (.+)$")
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+PROCEDURES = {
+    "bank-workbook-import": ("preparer", "bank workbook import"),
+    "foreign-invoice-quote": ("ledger:read", "quote_foreign_amount"),
+    "foreign-settlement": ("preparer", "foreign settlement review and preparation"),
+    "grouped-bank-review": ("preparer", "grouped bank matching"),
+    "invoice-document-review": ("preparer", "document review and draft preparation"),
+    "journal-entry": ("preparer", "journal draft preparation"),
+    "mcp-journal-draft": ("journal:draft", "prepare_journal_draft"),
+    "payment-allocation": ("preparer", "payment draft preparation"),
+    "voucher-readback-verification": ("ledger:read", "verify_posted_voucher"),
+}
 
 
 def discover(root: Path):
@@ -40,7 +54,15 @@ def inspect(root: Path, name: str):
     files, record = contents(root, name)
     manifest = {path: sha256(raw).hexdigest() for path, raw in files.items()}
     fingerprint = sha256("".join(f"{key}:{value}" for key, value in sorted(manifest.items())).encode()).hexdigest()
-    return {**record, "sha256": fingerprint, "files": manifest, "execution": "documentation_only"}
+    from .agents import AGENTS
+    from .assistant import SKILLS
+
+    checks = [agent for agent, skill in SKILLS.items() if skill == name and agent in AGENTS]
+    procedure = PROCEDURES.get(name)
+    return {**record, "sha256": fingerprint, "files": manifest, "execution": "documentation_only",
+            "requires_fintessera": version("fintessera"), "accounting_checks": checks,
+            "procedure": {"permission": procedure[0], "tool": procedure[1]} if procedure else None,
+            "check_permissions": ["ledger:read"] if checks else [], "skill_dependencies": []}
 
 
 def contents(root: Path, name: str):
@@ -51,8 +73,10 @@ def contents(root: Path, name: str):
     if name not in records:
         raise LedgerError("Skill not found", 404)
     origin = root / name
-    if origin.is_junction():
+    if root.is_symlink() or root.is_junction() or origin.is_symlink() or origin.is_junction():
         raise LedgerError("Linked skill folders are unsupported")
+    if {path.name for path in origin.iterdir()} != {"SKILL.md", "examples", "tests"}:
+        raise LedgerError("Only the documented skill files can be managed")
     files = {}
     for relative in ("SKILL.md", "examples/example.md", "tests/cases.md"):
         file = origin / relative
@@ -60,16 +84,20 @@ def contents(root: Path, name: str):
             raise LedgerError("Linked skill content is unsupported")
         if not file.is_file() or file.stat().st_size > 32768:
             raise LedgerError("The skill documentation is incomplete or too large")
+        if file.parent != origin and {item.name for item in file.parent.iterdir()} != {file.name}:
+            raise LedgerError("Unexpected files in skill folder")
         files[relative] = file.read_bytes()
     return files, records[name]
 
 
-def install(root: Path, name: str, target: Path, expected=None):
+def install(root: Path, name: str, target: Path, expected=None, expected_version=None):
     if target.is_symlink() or target.is_junction():
         raise LedgerError("Use a normal installation directory")
     files, _ = contents(root, name)
     manifest = {path: sha256(raw).hexdigest() for path, raw in files.items()}
     fingerprint = sha256("".join(f"{key}:{value}" for key, value in sorted(manifest.items())).encode()).hexdigest()
+    if expected_version is not None and (expected is None or expected_version != version("fintessera")):
+        raise LedgerError("Use the matching FinTessera version and a reviewed SHA-256 pin", 409)
     if expected is not None and fingerprint != expected:
         raise LedgerError("The reviewed skill fingerprint does not match", 409)
     target.mkdir(parents=True, exist_ok=True)
@@ -84,3 +112,29 @@ def install(root: Path, name: str, target: Path, expected=None):
             path.write_bytes(raw)
         staged.rename(installed)
     return {"name": name, "installed": str(installed), "files": list(files), "sha256": fingerprint}
+
+
+def remove(target: Path, name: str, expected: str):
+    record = inspect(target, name)
+    if record["sha256"] != expected:
+        raise LedgerError("The installed documents differ from the reviewed fingerprint", 409)
+    installed = target / name
+    staging = Path(mkdtemp(prefix=".stage-skill-", dir=target))
+    staged = staging / name
+    try:
+        installed.rename(staged)
+        try:
+            if inspect(staging, name)["sha256"] != expected:
+                raise LedgerError("The installed documents changed during removal", 409)
+        except (OSError, LedgerError):
+            staged.rename(installed)
+            raise
+        for relative in record["files"]:
+            (staged / relative).unlink()
+        (staged / "examples").rmdir()
+        (staged / "tests").rmdir()
+        staged.rmdir()
+    finally:
+        if not staged.exists():
+            staging.rmdir()
+    return {"name": name, "removed": str(installed), "sha256": expected}

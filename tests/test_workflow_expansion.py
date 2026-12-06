@@ -59,3 +59,21 @@ def test_accounting_check_is_catalogued_and_preserves_review_gate(client):
     assert advance(client, run, 1).status_code == 403
     assert advance(client, run, 1, APPROVER).json()["status"] == "completed"
     assert client.get("/reports", headers=READ).json() == before
+
+
+def test_workflow_portability_verifies_digest_and_keeps_controls(client):
+    assert save(client).status_code == 201
+    route = "/workflows/close/1/export"
+    assert client.get(route, headers=OTHER).status_code == 404
+    bundle = client.get(route, headers=READ).json()
+    assert set(bundle) == {"format", "definition", "sha256"}
+    data = {"expected_version": 0, "bundle": bundle}
+    assert client.post("/workflows/cloned/import", headers=READ, json=data).status_code == 403
+    damaged = {**data, "bundle": {**bundle, "sha256": "0" * 64}}
+    assert client.post("/workflows/cloned/import", headers=PREP, json=damaged).status_code == 409
+    assert client.post("/workflows/cloned/import", headers=PREP, json=data).status_code == 201
+    assert client.post("/workflows/cloned/import", headers=PREP, json=data).status_code == 409
+    assert client.get("/workflows/cloned/1/export", headers=READ).json() == bundle
+    run = client.post("/workflows/cloned/1/start", headers=PREP, content=b"").json()["id"]
+    assert advance(client, run, 0).json()["status"] == "awaiting_review"
+    assert advance(client, run, 1, PREP).status_code == 403

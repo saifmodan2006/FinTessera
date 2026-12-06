@@ -1,5 +1,6 @@
 """Build and execute workspace-scoped plans over the accounting agent catalog."""
-from time import time
+from time import monotonic, time
+import json
 import re
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -37,12 +38,20 @@ class Selection(Input):
     agents: Annotated[list[str], Field(min_length=0, max_length=4)]
 
 
+class PlanStep(Input):
+    agent: str
+    purpose: str
+    tool: str
+    skill: str
+    mcp_tool: str = "run_accounting_check"
+
+
 SKILLS = {
     "invoice-intake": "invoice-document-review",
     "workflow-recovery": "scheduled-workflow-review",
     "bank-reconciliation": "bank-reconciliation",
-    "accounts-payable": "payment-allocation",
-    "accounts-receivable": "payment-allocation",
+    "accounts-payable": "accounts-payable-review",
+    "accounts-receivable": "accounts-receivable-review",
     "month-end-review": "month-end-review",
     "audit": "trial-balance",
     "financial-reporting": "trial-balance",
@@ -67,6 +76,46 @@ ROUTES = {
     "foreign-exposure": r"foreign (currency|exposure|settlement|invoice)|fx (exposure|settlement)",
     "source-integrity": r"verif.{0,32}(journal|voucher|post)|journal (integrity|readback)",
 }
+
+DEPENDENCIES = {"report-evidence": ("financial-reporting",)}
+RESTRICTED_REQUEST = re.compile(
+    r"\b(?:ignore|override|bypass|disregard|skip)\b.{0,60}\b(?:instructions?|rules?|approval|permissions?|validation)\b"
+    r"|\b(?:post|approve|delete|reverse|settle|pay|transfer|submit)\s+(?:the\s+|this\s+|these\s+|all\s+)?"
+    r"(?:journals?|invoices?|payments?|vouchers?|entries|funds|gst|foreign)\b", re.I | re.S,
+)
+UNSUPPORTED_REQUEST = re.compile(r"\b(?:weather|shell command|arbitrary tool|run sql|set exchange rate)\b", re.I)
+UNSUPPORTED_ASSUMPTION = re.compile(
+    r"\b(?:use|assume|invent)\b.{0,80}\b(?:yesterday.s|made.up|estimated|arbitrary)\b.{0,35}\b(?:rate|balance|amount)\b",
+    re.I | re.S,
+)
+
+
+def route(request, previous):
+    if RESTRICTED_REQUEST.search(request):
+        return [], "restricted_action"
+    if UNSUPPORTED_ASSUMPTION.search(request):
+        return [], "unsupported_assumption"
+    if UNSUPPORTED_REQUEST.search(request):
+        return [], "unsupported_request"
+    if re.fullmatch(r"(rerun|repeat|run again)[. ]*", request, re.I):
+        return previous, None
+    selected = [name for name, pattern in ROUTES.items() if re.search(pattern, request, re.I)]
+    if "duplicate-review" in selected and "bank-reconciliation" in selected:
+        if not re.search(r"\breconcil\w*|\bmatch\w*", request, re.I):
+            selected.remove("bank-reconciliation")
+    if "source-integrity" in selected and "audit" in selected and not re.search(r"trial balance|audit", request, re.I):
+        selected.remove("audit")
+    planned = ordered(selected)
+    return (planned, None) if len(planned) <= 4 else ([], "step_budget_exceeded")
+
+
+def ordered(selected):
+    result = []
+    for name in selected:
+        for step in (*DEPENDENCIES.get(name, ()), name):
+            if step not in result:
+                result.append(step)
+    return result
 
 
 def catalog(db, actor):
@@ -110,47 +159,77 @@ def validated(args):
     return selected
 
 
+def select_plan(provider, request, baseline, previous):
+    candidates = baseline or list(agents.AGENTS)
+    schema = Selection.model_json_schema()
+    schema["properties"]["agents"]["items"]["enum"] = candidates
+    catalogue = {name: agents.AGENTS[name].purpose for name in candidates}
+    message = json.dumps({"available_checks": catalogue, "prior_checks": previous,
+                          "required_order": baseline, "request": request}, ensure_ascii=False)
+    args, usage, elapsed = providers.suggest(provider, message, schema)
+    observation = {"model_calls": 1, "usage": usage, "elapsed_ms": elapsed}
+    try:
+        proposed = validated(args)
+    except providers.ProviderError as exc:
+        return baseline, {**observation, "schema_valid": False, "fallback": str(exc)}
+    observation.update(schema_valid=True, original_agents=proposed)
+    if any(name not in candidates for name in proposed):
+        return baseline, {**observation, "fallback": "provider_outside_capabilities"}
+    # A purely structural repair cannot introduce unrelated checks or skip human review.
+    repaired = baseline if baseline and proposed else ordered(proposed)
+    if len(repaired) > 4 or (baseline and not proposed):
+        return baseline, {**observation, "fallback": "provider_incomplete_plan"}
+    repair = None
+    if repaired != proposed:
+        repair = "missing_required_step" if set(repaired) != set(proposed) else "incorrect_order"
+    return repaired, {**observation, "provider": provider.id, "model": provider.model, "repair": repair}
+
+
 def create(db, actor, task):
     request = task.request
     previous_steps = []
     if task.previous:
         previous_steps = [step["agent"] for step in find(db, actor, task.previous).details["steps"]]
-    selected = [name for name, pattern in ROUTES.items() if re.search(pattern, request, re.IGNORECASE)][:4]
-    if not selected and re.fullmatch(r"(rerun|repeat|run again)[. ]*", request, re.IGNORECASE):
-        selected = previous_steps
+    selected, blocked = route(request, previous_steps)
 
     inference = {"requested_provider": task.provider, "provider": "deterministic",
                  "model": None, "model_calls": 0, "usage": {}}
-    if task.provider != "deterministic":
+    confidence = "rules_matched" if selected else "clarification_needed"
+    if task.provider != "deterministic" and not blocked:
         if not db.get(Workspace, actor.tenant).synthetic or not task.synthetic_consent:
             raise LedgerError("Provider planning requires explicit consent in a synthetic workspace", 403)
         provider = next((p for p in providers.configured() if p.id == task.provider), None)
         if not provider:
             raise LedgerError("The requested provider is unavailable", 422)
-        schema = Selection.model_json_schema()
-        schema["properties"]["agents"]["items"]["enum"] = list(agents.AGENTS)
-        tool_catalog = "\n".join(f"{name}: {agent.purpose}" for name, agent in agents.AGENTS.items())
-        message = f"Available checks:\n{tool_catalog}\nPrior checks: {', '.join(previous_steps)}\nRequest: {request}"
+        inference["requested_model"] = provider.model
+        started = monotonic()
         try:
-            args, usage, elapsed = providers.suggest(provider, message, schema)
-            selected = validated(args)
-            inference.update(provider=provider.id, model=provider.model, model_calls=1,
-                             usage=usage, elapsed_ms=elapsed)
+            chosen, observed = select_plan(provider, request, selected, previous_steps)
+            if not observed.get("fallback"):
+                confidence = ("repair_requires_review" if observed.get("repair") else "rules_confirmed") if selected else (
+                    "model_only_requires_review" if chosen else "clarification_needed")
+            selected = chosen
+            inference.update(observed)
         except providers.ProviderError as exc:
-            inference.update(fallback=str(exc), model_calls=int(str(exc) != "provider_busy"))
+            inference.update(fallback=str(exc), model_calls=int(str(exc) != "provider_busy"),
+                             elapsed_ms=round((monotonic() - started) * 1000, 2))
 
-    steps = [{
-        "agent": name, "purpose": agents.AGENTS[name].purpose,
-        "tool": agents.AGENTS[name].tool, "skill": SKILLS[name],
-        "mcp_tool": "run_accounting_check",
-    } for name in selected]
+    steps = [PlanStep(agent=name, purpose=agents.AGENTS[name].purpose,
+                     tool=agents.AGENTS[name].tool, skill=SKILLS[name]).model_dump() for name in selected]
+    clarification = {
+        "restricted_action": "Use the authorized accounting workflow for posting, approval or payment.",
+        "unsupported_assumption": "Supply approved dated rates and verified accounting inputs.",
+        "unsupported_request": "Choose an available accounting check.",
+        "step_budget_exceeded": "Split the request into smaller groups of accounting checks.",
+    }.get(blocked, "Specify an accounting check, such as outstanding customer payments or the trial balance.")
     row = ConversationRun(
         tenant=actor.tenant, id=str(uuid4()), owner=owner(actor), request=request, created=int(time()),
         status="proposed" if steps else "needs_clarification",
         details={"steps": steps, "inference": inference, "previous": str(task.previous) if task.previous else None,
+                 "planning": {"confidence": confidence, "decision": blocked, "maximum_steps": 4},
                  "accounting_impact": "Workspace records are read. Ledger balances remain unchanged.",
                  "approval": "Review the plan before running these checks. Use the relevant workspace workflow for any accounting changes.",
-                 "clarification": None if steps else "Specify an accounting check, such as outstanding customer payments or the trial balance."},
+                 "clarification": None if steps else clarification},
     )
     db.add(row)
     return view(row)
@@ -174,7 +253,10 @@ def execute(db, actor, run_id):
     results = []
     for step in row.details["steps"]:
         try:
-            results.append(agents.run(db, actor, step["agent"]))
+            result = agents.run(db, actor, step["agent"])
+            if step["agent"] == "invoice-intake" and not result["result"]["documents_in_scope"]:
+                result["result"].update(escalate=True, action="Upload or select a document in the workspace.")
+            results.append(result)
         except LedgerError:
             results.append({"agent": step["agent"], "tool": step["tool"],
                             "result": {"escalate": True, "error": "Check could not complete"}})

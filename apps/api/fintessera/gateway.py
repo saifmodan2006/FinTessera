@@ -7,7 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from . import access, agents, fx, ledger, scheduler
+from . import access, agents, assistant, fx, ledger, scheduler
 from .db import database
 from .connectors import capabilities
 from .evidence_graph import report_sources, trace
@@ -51,6 +51,22 @@ def server():
         """Discover the authorized deterministic accounting checks."""
         with read():
             return agents.catalog()
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def list_accounting_check_skills() -> list[dict[str, str]]:
+        """Discover the portable skills associated with built-in reader checks."""
+        with read():
+            return [{"check": name, "skill": skill, "permission": "ledger:read"}
+                    for name, skill in assistant.SKILLS.items()]
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def inspect_connector(connector: str) -> dict[str, Any]:
+        """Inspect a connector's supported operations and recorded verification scope."""
+        with read():
+            item = next((item for item in capabilities() if item["id"] == connector), None)
+            if item is None:
+                return {"status": "unsupported", "connector": connector}
+            return {"status": "catalogued", **item}
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def run_accounting_check(name: str) -> dict[str, Any]:

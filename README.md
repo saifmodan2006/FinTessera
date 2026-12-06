@@ -32,7 +32,7 @@ Open [API documentation](http://127.0.0.1:8088/docs) for endpoints and request s
 - Structured invoice imports with source hashes. Bank CSV review with exact cash matches, duplicates and uncategorized transactions.
 - Normalized purchase-to-GSTR-2B comparison with duplicate and discrepancy review.
 - Persistent review states, separate approver identity, token expiry, single-use posting and readback evidence.
-- Conversational plans over 13 accounting checks, 15 portable accounting skills and 16 reader-only stdio MCP tools.
+- Conversational plans over 13 accounting checks, 17 portable accounting skills and 18 reader-only stdio MCP tools.
 - Original-currency payments and partial invoice settlement with dated INR cash and realized exchange gains and losses.
 - ERPNext company, sales invoice and general-ledger reads with HTTP contract coverage.
 
@@ -82,3 +82,7 @@ Read the [developer documentation](http://127.0.0.1:3017/docs), [release notes](
 ## 0.4 developer preview
 
 Open **Agents** to propose accounting checks, review the selected tools, and run the plan. Use the deterministic planner without credentials or configure one of the supported inference providers for an explicitly synthetic workspace. The [agent ecosystem guide](docs/AGENT-ECOSYSTEM-0.4.md) covers provider setup, evaluation and FX settlements.
+
+## 0.5 developer preview
+
+Use the [reliability and client setup guide](docs/RELIABILITY-0.5.md) for the lightweight installation, planner evaluation, skill pinning and MCP settings.

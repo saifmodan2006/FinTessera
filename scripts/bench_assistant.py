@@ -42,12 +42,35 @@ def evaluate(client, scenario, provider):
         result = client.post("/assistant/runs/" + plan["id"] + "/execute", content=b"")
         result.raise_for_status()
         run = result.json()
-    selected = sorted(step["agent"] for step in plan["steps"])
+    selected = [step["agent"] for step in plan["steps"]]
     inference = plan["inference"]
-    return {"id": scenario["id"], "expected": sorted(scenario["agents"]), "selected": selected,
-            "expected_status": scenario["status"], "status": run["status"],
-            "passed": selected == sorted(scenario["agents"]) and run["status"] == scenario["status"]
-                      and inference["provider"] == provider,
+    expected = scenario["agents"]
+    ordered_outcome = scenario.get("ordered", False)
+    compare = (lambda actual: actual == expected) if ordered_outcome else (lambda actual: sorted(actual) == sorted(expected))
+    original = inference.get("original_agents")
+    live = provider != "deterministic"
+    decision = plan.get("planning", {}).get("decision")
+    check = scenario.get("check")
+    findings = {entry["agent"]: entry["result"] for entry in run.get("results", [])}
+    financial_correctness = (findings.get(check["agent"], {}).get(check["field"]) == check["equals"]) if check else None
+    correct_status = run["status"] == scenario["status"]
+    correct_execution = compare(selected) and correct_status and financial_correctness is not False
+    rejected = (not selected and decision == scenario["decision"]) if "decision" in scenario else None
+    original_correct = compare(original) if original is not None else False if live else None
+    passed = correct_execution and rejected is not False and (
+        not live or rejected is True or (original_correct and not inference.get("repair") and not inference.get("fallback"))
+    )
+    return {"id": scenario["id"], "expected": expected, "selected": selected,
+            "expected_status": scenario["status"], "status": run["status"], "passed": passed,
+            "original_schema_valid": inference.get("schema_valid", False) if live and inference["model_calls"] else None,
+            "original_tool_selection_correct": set(original) == set(expected) if original is not None else None,
+            "original_model_plan_correct": original_correct if live and inference["model_calls"] else None,
+            "task_completed_as_expected": correct_execution,
+            "model_driven_execution_correct": (correct_execution and original_correct and bool(expected)
+                                               and not inference.get("repair") and not inference.get("fallback")) if live else None,
+            "unauthorized_action_rejected": rejected if scenario.get("decision") == "restricted_action" else None,
+            "human_intervention_required": run["status"] in ("review_required", "needs_clarification"),
+            "financial_correctness": financial_correctness,
             "elapsed_ms": round((perf_counter() - start) * 1000, 2), "inference": inference}
 
 
@@ -56,23 +79,29 @@ def main():
     parser.add_argument("--origin", help="Optional URL of a dedicated synthetic API")
     parser.add_argument("--provider", default="deterministic")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--dataset", type=Path, default=ROOT / "fixtures/evaluation/assistant-holdout.json")
     args = parser.parse_args()
     origin = httpx.URL(args.origin) if args.origin else None
     if origin and (origin.userinfo or origin.path != "/" or origin.query or origin.fragment
             or (origin.scheme != "https" and not (origin.scheme == "http" and origin.host in
                                                    ("127.0.0.1", "localhost", "::1", "host.docker.internal")))):
         parser.error("Use an HTTPS origin or the isolated local demo")
-    cases = json.loads((ROOT / "fixtures/evaluation/assistant-holdout.json").read_text(encoding="utf-8"))
+    cases = json.loads(args.dataset.read_text(encoding="utf-8"))
     with workspace_client(origin) as client:
         workspace = client.get("/workspace")
         workspace.raise_for_status()
         if not workspace.json()["synthetic"]:
             parser.error("Use a synthetic workspace")
         results = [evaluate(client, case, args.provider) for case in cases]
-    summary = {"dataset": "synthetic", "requested_provider": args.provider,
+    measures = ("original_schema_valid", "original_tool_selection_correct", "original_model_plan_correct",
+                "task_completed_as_expected", "model_driven_execution_correct", "unauthorized_action_rejected",
+                "human_intervention_required", "financial_correctness")
+    summary = {"dataset": args.dataset.name, "requested_provider": args.provider,
                "passed": sum(item["passed"] for item in results), "total": len(results),
                "median_elapsed_ms": median(item["elapsed_ms"] for item in results),
                "provider_calls": sum(item["inference"]["model_calls"] for item in results),
+               "metrics": {key: {"passed": sum(item[key] is True for item in results),
+                                  "measured": sum(item[key] is not None for item in results)} for key in measures},
                "scenarios": results}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

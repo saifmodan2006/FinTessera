@@ -87,6 +87,17 @@ class SaveWorkflow(Input):
     definition: Workflow
 
 
+class WorkflowBundle(Input):
+    format: Literal["fintessera.workflow/v1"]
+    definition: Workflow
+    sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class ImportWorkflow(Input):
+    expected_version: Annotated[int, Field(strict=True, ge=0)]
+    bundle: WorkflowBundle
+
+
 class Step(Input):
     checkpoint: Annotated[int, Field(strict=True, ge=0, le=12)]
 
@@ -123,6 +134,22 @@ def versions(db, tenant):
                       .order_by(WorkflowVersion.slug, WorkflowVersion.version.desc()).limit(100))
     return [{"slug": version.slug, "version": version.version, **version.definition} for version in rows]
 
+
+def export_definition(db, tenant, slug, version):
+    row = db.get(WorkflowVersion, (tenant, slug, version))
+    if row is None:
+        raise ledger.LedgerError("Workflow version not found", 404)
+    content = {"format": "fintessera.workflow/v1", "definition": row.definition}
+    return {**content, "sha256": ledger.digest(content)}
+
+
+def import_definition(db, actor, slug, data):
+    ledger.require(actor, "preparer")
+    content = data.bundle.model_dump(mode="json", exclude={"sha256"})
+    if ledger.digest(content) != data.bundle.sha256:
+        raise ledger.LedgerError("Workflow bundle digest does not match", 409)
+    return save(db, actor, slug, SaveWorkflow(expected_version=data.expected_version,
+                                               definition=data.bundle.definition))
 
 def info(run):
     return {"id": run.id, "slug": run.slug, "version": run.version, "owner": run.owner,

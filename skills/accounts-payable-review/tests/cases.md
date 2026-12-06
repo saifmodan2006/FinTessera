@@ -1,0 +1,1 @@
+Check that the original invoice total less its posted allocation equals the outstanding amount. Verify that the other invoice direction and records from another tenant are outside the result. See tests/test_subledger.py and tests/test_agents_skills.py.

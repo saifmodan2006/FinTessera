@@ -69,3 +69,20 @@ def test_erpnext_reads_company_and_ledger_with_currency_boundary():
     assert entry.currency == "INR"
     with pytest.raises(LedgerError):
         adapter(lambda _: httpx.Response(200, json={"data": [{"name": "Riverstone", "default_currency": "USD"}]})).general_ledger()
+
+
+def test_erpnext_exact_readback_retries_only_transient_reads():
+    attempts = []
+
+    def respond(request):
+        attempts.append(request.method)
+        assert ["name", "=", RECORD["name"]] in json.loads(request.url.params["filters"])
+        if len(attempts) == 1:
+            return httpx.Response(503)
+        return httpx.Response(200, json={"data": [RECORD]})
+
+    assert adapter(respond).invoice_readback(RECORD["name"]).total_minor == 118005
+    assert attempts == ["GET", "GET"]
+    for rows in ([RECORD, RECORD], [{**RECORD, "name": "wrong"}]):
+        with pytest.raises(LedgerError):
+            adapter(lambda _: httpx.Response(200, json={"data": rows})).invoice_readback(RECORD["name"])

@@ -1,5 +1,9 @@
 # Release preparation
 
+## 0.5.0 developer preview
+
+See [installation, test scope and publication requirements](RELIABILITY-0.5.md). The candidate workflow builds and uploads local-style artifacts for review.
+
 ## 0.4.0 local developer preview
 
 Build the wheel, sdist, npm SDK tarball, MCP archive, skills bundle and inventories with `python scripts/release_preview.py`. Review the published scope in the [agent ecosystem guide](AGENT-ECOSYSTEM-0.4.md) and the latest outcomes in the [implementation status](IMPLEMENTATION-STATUS.md).

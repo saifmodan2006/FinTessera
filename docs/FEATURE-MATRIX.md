@@ -46,3 +46,13 @@
 | Workflows | Catalogued accounting check nodes in manual and scheduled definitions, evidence-review template with a human checkpoint | Event triggers, version diffs, arbitrary skill execution and additional branching |
 | Integrations | ERPNext company, submitted sales invoice and GL read contracts, TallyPrime XML fixtures, local CSV/OFX/XLSX | ERP product production verification, connector writes and additional authorized provider accounts |
 | Release | Local source and distribution packaging | Ownership and credentials for public registries, external security and accounting review |
+
+## FinTessera 0.5 developer preview
+
+| Surface | Implemented | Open work |
+| --- | --- | --- |
+| Planning | Capability-scoped selection, bounded local dependency repair, original selection telemetry, restricted intent checks and deterministic fallback | Fresh live evaluations, date and document selection, approval-bound mutations |
+| Skills and MCP | 17 portable skills, fingerprint-pinned install and removal, package checks, 18 default MCP read tools, six client configuration formats | Cross-bundle dependency resolution, arbitrary upstream skill imports and manual client-app smoke tests |
+| Workflow portability | Digest-checked export and preparer-authorized import with the existing independent review checkpoint | Cross-connector mapping and scheduled workflow migration |
+| Connectors | ERPNext fixture-tested company, invoice, ledger and exact invoice readback, TallyPrime XML fixtures, local CSV/OFX/XLSX | ERPNext sandbox, licensed TallyPrime and authorized cloud connector accounts |
+| Release | Local developer preview artifacts and CI candidate workflow | Public namespace ownership and publishing access, production review and statutory certification |

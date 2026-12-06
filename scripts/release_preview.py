@@ -31,6 +31,7 @@ def bundle(version, out):
         archive.write(ROOT / "requirements.lock", "requirements.lock")
         archive.write(ROOT / "examples/mcp.json", "examples/mcp.json")
         archive.write(ROOT / "docs/MCP-PREVIEW.md", "README.md")
+        archive.write(ROOT / "docs/RELIABILITY-0.5.md", "client-setup.md")
         archive.write(ROOT / "LICENSE", "LICENSE")
 
 
@@ -60,6 +61,7 @@ def main():
     command(npm, "sbom", "--prefix", "apps/web", "--package-lock-only", "--omit=dev", "--sbom-format", "cyclonedx",
             output=target / "web-runtime.cdx.json")
     for name in (f"golden-{version}.json", f"benchmark-{version}.json",
+                 f"assistant-holdout-{version}.json", f"assistant-reliability-{version}.json",
                  f"assistant-deterministic-{version}.json", f"assistant-ollama-{version}.json",
                  f"assistant-compatible-{version}.json", f"erpnext-sandbox-{version}.json"):
         src = ROOT / "dist" / name

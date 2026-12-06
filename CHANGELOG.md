@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 developer preview · 2026-12-06
+
+- Constrained known accounting requests to a scoped tool catalog, validated dependencies, and recorded original selections and deterministic repairs.
+- Added twelve independent evaluation scenarios with separate model, authorization and accounting measures.
+- Added payable and receivable review skills, version and fingerprint checks, verified local removal, and two read-only MCP discovery tools.
+- Added exact ERPNext invoice readback, bounded read retries, and synthetic stdio settings for six clients.
+
 ## 0.4.0 developer preview · 2026-12-06
 
 - Added a conversational workspace with persisted plans, explicit execution and provider-backed tool selection for synthetic workspaces.

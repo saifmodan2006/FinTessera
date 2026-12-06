@@ -24,6 +24,7 @@ class ExternalInvoice(Input):
 
 class InvoiceConnector(Protocol):
     def invoices(self) -> list[ExternalInvoice]: ...
+    def invoice_readback(self, external_id: str) -> ExternalInvoice: ...
 
 
 class ExternalCompany(Input):
@@ -76,9 +77,25 @@ class ERPNext:
         self.transport = transport
 
     def invoices(self):
-        return self.read("Sales%20Invoice", self.fields, [
+        return self.read_invoices()
+
+    def invoice_readback(self, external_id):
+        if not isinstance(external_id, str) or not 1 <= len(external_id) <= 140:
+            raise LedgerError("Provide the exact external invoice identifier")
+        rows = self.read_invoices(external_id)
+        if not rows:
+            raise LedgerError("Submitted invoice not found for the configured company", 404)
+        if len(rows) != 1 or rows[0].external_id != external_id:
+            raise LedgerError("ERPNext invoice readback did not match the requested identifier", 502)
+        return rows[0]
+
+    def read_invoices(self, external_id=None):
+        filters = [
             ["company", "=", self.company], ["docstatus", "=", 1], ["is_return", "=", 0], ["currency", "=", "INR"],
-        ], "posting_date desc, name asc", lambda row: ExternalInvoice(
+        ]
+        if external_id is not None:
+            filters.append(["name", "=", external_id])
+        return self.read("Sales%20Invoice", self.fields, filters, "posting_date desc, name asc", lambda row: ExternalInvoice(
             external_id=row["name"], source_company=self.company_scope(row["company"]), booked=row["posting_date"],
             currency=row["currency"], total_minor=minor(row["grand_total"]),
             total_tax_minor=minor(row["total_taxes_and_charges"]), customer=row["customer"]))
@@ -120,23 +137,39 @@ class ERPNext:
         try:
             with httpx.Client(base_url=self.url, transport=self.transport, trust_env=False, timeout=8,
                               follow_redirects=False, headers=self.headers) as client:
-                with client.stream("GET", f"/api/resource/{resource}", params=params) as response:
-                    response.raise_for_status()
-                    raw = bytearray()
-                    for chunk in response.iter_bytes():
-                        if len(raw) + len(chunk) > 1_048_576:
-                            raise LedgerError("ERPNext response exceeded 1 MiB", 502)
-                        raw.extend(chunk)
+                raw = self.download(client, resource, params)
             rows = json.loads(raw, parse_float=Decimal)["data"]
             if not isinstance(rows, list) or len(rows) > 100:
                 raise ValueError
-            return [normalize(row) for row in rows]
+            result = [normalize(row) for row in rows]
+            identifiers = {row["name"] for row in rows}
+            if len(identifiers) != len(rows):
+                raise LedgerError("ERPNext response contains duplicate external identifiers", 502)
+            return result
         except httpx.HTTPError:
             raise LedgerError("ERPNext read failed. Check the origin, credentials and service status", 502) from None
         except (KeyError, TypeError, ValueError, ValidationError, InvalidOperation, RecursionError) as exc:
             if isinstance(exc, LedgerError):
                 raise
             raise LedgerError("ERPNext returned an unsupported accounting response", 502) from None
+
+    @staticmethod
+    def download(client, resource, params):
+        for attempt in range(2):
+            try:
+                with client.stream("GET", f"/api/resource/{resource}", params=params) as response:
+                    if attempt == 0 and response.status_code in (502, 503, 504) and "Retry-After" not in response.headers:
+                        continue
+                    response.raise_for_status()
+                    raw = bytearray()
+                    for chunk in response.iter_bytes():
+                        if len(raw) + len(chunk) > 1_048_576:
+                            raise LedgerError("ERPNext response exceeded 1 MiB", 502)
+                        raw.extend(chunk)
+                    return raw
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                if attempt:
+                    raise
 
 
 def minor(value):

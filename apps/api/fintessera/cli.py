@@ -11,6 +11,7 @@ import httpx
 import uvicorn
 
 from .access import AccountInput, MEMBER_ROLES, administer
+from . import client_config
 from .db import database, migrate
 from .demo import seed
 from .ledger import LedgerError, token_hash
@@ -22,10 +23,11 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="Initialize a synthetic workspace in the configured database")
     skills = commands.add_parser("skills", help="Validate original portable skill manifests")
-    skills.add_argument("action", choices=["list", "validate", "inspect", "install"])
+    skills.add_argument("action", choices=["list", "validate", "inspect", "install", "remove"])
     skills.add_argument("name", nargs="?")
     skills.add_argument("--target", type=Path)
     skills.add_argument("--sha256", help="Require a reviewed skill fingerprint during installation")
+    skills.add_argument("--version", help="Require the matching FinTessera version")
     skills.add_argument("--root", type=Path, default=Path("skills"))
     commands.add_parser("agents", help="List available deterministic agents")
     agent = commands.add_parser("agent", help="Run an agent against the authenticated workspace")
@@ -47,7 +49,13 @@ def main():
     commands.add_parser("erpnext-invoices", help="Read one page of submitted INR ERPNext sales invoices")
     commands.add_parser("erpnext-companies", help="Discover the configured ERPNext company")
     commands.add_parser("erpnext-ledger", help="Read one page of ERPNext general ledger entries")
+    erp_readback = commands.add_parser("erpnext-verify-invoice", help="Read a submitted ERPNext invoice by exact external ID")
+    erp_readback.add_argument("external_id")
     commands.add_parser("mcp", help="Start the read-only MCP server over stdio")
+    mcp_config = commands.add_parser("mcp-config", help="Print a synthetic-demo client configuration")
+    mcp_config.add_argument("client", choices=client_config.CLIENTS)
+    mcp_config.add_argument("--database", type=Path, default=Path("fintessera.db"))
+    mcp_config.add_argument("--executable", default="fintessera")
     init = commands.add_parser("init", help="Initialize a private INR workspace and print its credentials")
     init.add_argument("name")
     init.add_argument("--start", type=date.fromisoformat, required=True)
@@ -71,7 +79,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "skills":
-            from .skill_registry import discover, inspect, install
+            from .skill_registry import discover, inspect, install, remove
             if args.action == "inspect":
                 if not args.name:
                     raise LedgerError("Skill inspection requires a name")
@@ -80,9 +88,17 @@ def main():
             if args.action == "install":
                 if not args.name or not args.target:
                     raise LedgerError("Skill installation requires a name and --target")
-                print(json.dumps(install(args.root, args.name, args.target, args.sha256), indent=2))
+                print(json.dumps(install(args.root, args.name, args.target, args.sha256, args.version), indent=2))
+                return
+            if args.action == "remove":
+                if not args.name or not args.target or not args.sha256:
+                    raise LedgerError("Skill removal requires a name, --target and its reviewed --sha256")
+                print(json.dumps(remove(args.target, args.name, args.sha256), indent=2))
                 return
             records = discover(args.root)
+            if args.action == "validate":
+                for record in records:
+                    inspect(args.root, record["name"])
             print(json.dumps(records if args.action == "list" else {"valid": len(records)}, indent=2))
             return
         if args.command == "serve":
@@ -92,9 +108,12 @@ def main():
             from .tally import ledger_export
             print(json.dumps(ledger_export(args.file, args.company), indent=2))
             return
-        if args.command in ("erpnext-invoices", "erpnext-companies", "erpnext-ledger"):
+        if args.command in ("erpnext-invoices", "erpnext-companies", "erpnext-ledger", "erpnext-verify-invoice"):
             from .connectors import erpnext_from_env
             connector = erpnext_from_env()
+            if args.command == "erpnext-verify-invoice":
+                print(connector.invoice_readback(args.external_id).model_dump_json(indent=2))
+                return
             read = {"erpnext-invoices": connector.invoices, "erpnext-companies": connector.companies,
                     "erpnext-ledger": connector.general_ledger}[args.command]
             print(json.dumps([item.model_dump(mode="json") for item in read()], indent=2))
@@ -102,6 +121,9 @@ def main():
         if args.command == "mcp":
             from .gateway import main as run_gateway
             run_gateway()
+            return
+        if args.command == "mcp-config":
+            print(client_config.render(args.client, args.database, args.executable))
             return
         if args.command == "member":
             account = None

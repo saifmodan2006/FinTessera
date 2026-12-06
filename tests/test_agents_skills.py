@@ -21,7 +21,8 @@ def test_portable_skill_manifest():
     assert names == {"bank-reconciliation", "journal-entry", "trial-balance", "voucher-readback-verification",
                      "invoice-document-review", "payment-allocation", "grouped-bank-review", "month-end-review",
                      "foreign-invoice-quote", "scheduled-workflow-review", "bank-workbook-import", "mcp-journal-draft",
-                     "duplicate-detection", "report-evidence", "foreign-settlement"}
+                     "duplicate-detection", "report-evidence", "foreign-settlement",
+                     "accounts-payable-review", "accounts-receivable-review"}
     for name in names:
         assert (root / name / "examples" / "example.md").is_file()
         assert (root / name / "tests" / "cases.md").is_file()
@@ -41,3 +42,27 @@ def test_skill_installer_copies_only_reviewed_documents(tmp_path):
         install(root, "payment-allocation", tmp_path)
     with pytest.raises(LedgerError):
         install(root, "../unexpected", tmp_path)
+
+
+def test_pin_permission_inspection_and_exact_removal(tmp_path):
+    import pytest
+
+    from fintessera.ledger import LedgerError
+    from fintessera.skill_registry import inspect, install, remove
+
+    root = Path(__file__).parents[1] / "skills"
+    name = "accounts-payable-review"
+    item = inspect(root, name)
+    assert item["accounting_checks"] == ["accounts-payable"]
+    assert item["check_permissions"] == ["ledger:read"]
+    with pytest.raises(LedgerError):
+        install(root, name, tmp_path, item["sha256"], "0.0.0")
+    install(root, name, tmp_path, item["sha256"], item["requires_fintessera"])
+    marker = tmp_path / name / "extra.txt"
+    marker.write_text("Keep this local file")
+    with pytest.raises(LedgerError):
+        remove(tmp_path, name, item["sha256"])
+    assert marker.is_file()
+    marker.unlink()
+    remove(tmp_path, name, item["sha256"])
+    assert not (tmp_path / name).exists()

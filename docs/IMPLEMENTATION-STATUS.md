@@ -1,5 +1,14 @@
 # Implementation status
 
+## 0.5.0 developer preview · 6 December 2026
+
+- Validated all 15 checksums in the existing 0.4.0 release and reproduced a scoped, persisted assistant trial balance against the unchanged 0.4.0 image.
+- The 0.5 source passed 76 Python tests, 6 Chromium tests against an isolated synthetic API, 3 JavaScript SDK tests, TypeScript checking and the GitHub Action verification command against a posted synthetic journal. Python emitted the existing HTTPX test-client deprecation notice.
+- The ledger benchmark passed 70 of 70 checks. The original deterministic assistant set passed 9 of 9 and the new reliability set passed 12 of 12 with a measured 26.51 ms median. It passed both restricted-action assertions and all three checks of accounting output. Seven scenarios required clarification or review. No new live model evaluation was run.
+- Verified 17 skill manifests, 18 default MCP read tools, and the separately authorized draft scope. Six synthetic client settings formats passed schema smoke tests against one shared protocol implementation. ERPNext readback and retry remain fixture-tested. TallyPrime remains fixture-tested.
+- C: was the only independent drive and had about 7.0 GB free at inspection. Docker reported 370.6 MB reclaimed from nine unused build-cache records older than 24 hours. Free host space reached 7.3 GB immediately and approximately 8.7 GB during verification. No images, volumes, database files, personal files, source or release artifacts were removed or relocated. The previous inference files were retained. They are llama-cpu-check.tgz (10,457,920 bytes), llama-cpu.tgz (23,817,194 bytes) and qwen3-0.6b.gguf (484,220,000 bytes) in %TEMP%/fintessera-model04. Prior cleanup denials were respected.
+- Used the installed dependencies and existing Docker image for lightweight verification. Fresh production image builds, a fresh isolated PostgreSQL replay, an ERPNext sandbox and model downloads were deferred below the storage target. See the [reliability guide](RELIABILITY-0.5.md) and [feature matrix](FEATURE-MATRIX.md) for remaining scope.
+
 ## 0.4.0 developer preview · 6 December 2026
 
 - Reproduced 0.3.0 before implementation. The baseline passed 53 Python tests, 5 browser tests, 3 JavaScript SDK tests and 70 deterministic benchmark checks. The isolated PostgreSQL replay took 259.30 seconds.
