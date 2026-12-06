@@ -66,13 +66,14 @@ def main():
             "--format", "cyclonedx-json", "--output", str(target / "python-runtime.cdx.json"))
     command(npm, "sbom", "--prefix", "apps/web", "--package-lock-only", "--omit=dev", "--sbom-format", "cyclonedx",
             output=target / "web-runtime.cdx.json")
-    for name in (f"golden-{version}.json", f"benchmark-{version}.json",
-                 f"assistant-holdout-{version}.json", f"assistant-reliability-{version}.json",
-                 f"assistant-deterministic-{version}.json", f"assistant-ollama-{version}.json",
-                 f"assistant-compatible-{version}.json", f"erpnext-sandbox-{version}.json"):
-        src = ROOT / "dist" / name
-        if src.is_file():
-            shutil.copyfile(src, target / name)
+    if not args.evidence:
+        for name in (f"golden-{version}.json", f"benchmark-{version}.json",
+                     f"assistant-holdout-{version}.json", f"assistant-reliability-{version}.json",
+                     f"assistant-deterministic-{version}.json", f"assistant-ollama-{version}.json",
+                     f"assistant-compatible-{version}.json", f"erpnext-sandbox-{version}.json"):
+            src = ROOT / "dist" / name
+            if src.is_file():
+                shutil.copyfile(src, target / name)
     for source in args.evidence:
         destination = target / source.name
         if destination.exists():
