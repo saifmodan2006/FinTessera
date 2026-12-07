@@ -9,6 +9,7 @@ from sqlalchemy import BigInteger, ForeignKey, ForeignKeyConstraint, Integer, JS
 from sqlalchemy.orm import Mapped, mapped_column
 
 from . import agents, ledger
+from .close_packet import ClosePacket, collect
 from .models import Base
 from .schemas import Input, Proposal
 
@@ -63,7 +64,7 @@ class AccountingCheck(Input):
         return name
 
 
-Node = Annotated[Report | Simulation | Branch | AccountingCheck, Field(discriminator="kind")]
+Node = Annotated[Report | Simulation | Branch | AccountingCheck | ClosePacket, Field(discriminator="kind")]
 
 
 class Workflow(Input):
@@ -73,6 +74,9 @@ class Workflow(Input):
 
     @model_validator(mode="after")
     def branch_targets(self):
+        if any(isinstance(node, ClosePacket) for node in self.nodes):
+            if [node.kind for node in self.nodes] != ["month_end_packet", "human_review"]:
+                raise ValueError("A close packet workflow requires the packet step followed by independent review")
         for position, node in enumerate(self.nodes, 1):
             if node.kind == "branch":
                 if not any(step.kind == "trial_balance" for step in self.nodes[:position - 1]):
@@ -196,6 +200,11 @@ def advance(db, actor, run_id, checkpoint):
         if actor.name == run.owner:
             raise ledger.LedgerError("A separate reviewer must confirm this checkpoint", 403)
         result = {"reviewed_by": actor.name}
+        if isinstance(nodes[0], ClosePacket):
+            package = close_package(db, actor.tenant, run)
+            if package["status"] == "outdated":
+                raise ledger.LedgerError("The close packet is outdated. Start a fresh workflow to review this period", 409)
+            result["snapshot_sha256"] = package["packet"]["snapshot_sha256"]
     else:
         ledger.require(actor, "preparer")
         if actor.name != run.owner:
@@ -228,12 +237,26 @@ def evaluate(db, tenant, node):
         return ledger.simulate(db, tenant, node.proposal)
     if isinstance(node, AccountingCheck):
         return agents.run_for_workspace(db, tenant, node.agent)
+    if isinstance(node, ClosePacket):
+        return collect(db, tenant, node)
     if node.kind == "trial_balance":
         return agents.review_trial_balance(db, tenant)
     if node.kind == "bank_review":
         return agents.review_cash(db, tenant)
     invoices = invoice_balances(db, tenant)
     return {"scope_limit": 200, "outstanding": [row for row in invoices if row["remaining"]]}
+
+
+def close_package(db, tenant, run):
+    prepared = next((item["result"] for item in run.results if item["kind"] == "month_end_packet"), None)
+    if prepared is None:
+        raise ledger.LedgerError("Close package not found for this execution", 404)
+    version = db.get(WorkflowVersion, (tenant, run.slug, run.version))
+    node = ClosePacket.model_validate(version.definition["nodes"][0])
+    observed = collect(db, tenant, node, require_open=False)["snapshot_sha256"]
+    review = next((item["result"] for item in run.results if item["kind"] == "human_review"), None)
+    return {"workflow_run": run.id, "status": run.status if prepared["snapshot_sha256"] == observed else "outdated",
+            "current_snapshot_sha256": observed, "packet": prepared, "review": review}
 
 
 def cancel(db, actor, run_id):

@@ -88,6 +88,15 @@ def run(api, web, compose):
     request(api, f"/workflows/{name}", token=PREP, payload={"expected_version": 0, "definition": definition},
             method="PUT", status=201)
     schedule = request(api, f"/workflows/{name}/1/schedule", token=PREP, payload={"every_seconds": 60}, status=201)
+    close_name = "preview-close-packet"
+    close_definition = {"title": "July close preparation", "nodes": [
+        {"kind": "month_end_packet", "period_start": "2026-07-01", "period_end": "2026-07-31"},
+        {"kind": "human_review"},
+    ]}
+    request(api, f"/workflows/{close_name}", token=PREP,
+            payload={"expected_version": 0, "definition": close_definition}, method="PUT", status=201)
+    close_schedule = request(api, f"/workflows/{close_name}/1/schedule", token=PREP,
+                             payload={"every_seconds": 60}, status=201)
     compose("restart", "scheduler")
     parser = compose("exec", "-T", "parser", "python", "-c", """
 import os
@@ -120,7 +129,8 @@ print('isolation verified')
     while time.monotonic() < deadline:
         executions = request(api, "/workflow-runs", token=READER)
         matching = next((item for item in executions if item["slug"] == name), None)
-        if matching and matching["status"] == "awaiting_review":
+        closing = next((item for item in executions if item["slug"] == close_name), None)
+        if matching and closing and matching["status"] == closing["status"] == "awaiting_review":
             break
         time.sleep(1)
     else:
@@ -139,5 +149,14 @@ print('isolation verified')
     else:
         raise AssertionError("Scheduled workflow did not resume after separate review")
     request(api, f"/workflow-schedules/{schedule['id']}/disable", token=PREP, payload=b"")
+    close_path = f"/workflow-runs/{closing['id']}"
+    request(api, close_path + "/advance", token=PREP, payload={"checkpoint": 1}, status=403)
+    request(api, close_path + "/advance", token=APPROVER, payload={"checkpoint": 1})
+    package = request(api, close_path + "/close-package", token=READER)
+    assert package["status"] == "completed" and package["packet"]["exceptions"]["unverified_journals"] == 0
+    assert package["review"]["snapshot_sha256"] == package["packet"]["snapshot_sha256"]
+    trial = package["packet"]["trial_balance"]
+    assert trial["debits"] == trial["credits"]
+    request(api, f"/workflow-schedules/{close_schedule['id']}/disable", token=PREP, payload=b"")
     return {"document_worker": parser, "session": access, "workbook": statement, "foreign_invoice": original,
-            "scheduled_workflow": result}
+            "scheduled_workflow": result, "scheduled_close_package": package}

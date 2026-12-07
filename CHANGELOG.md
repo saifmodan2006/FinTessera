@@ -5,6 +5,7 @@
 - Added INR supplier and customer advances, invoice-linked credit notes, applications and refunds of unused advances with independent posting approval.
 - Added a dated credit register, control-account review, and read-only MCP access.
 - Added ranked bank reconciliation for up to three statement entries and three cash journals, with exact-total confirmation and a recorded release.
+- Added scheduled monthly close preparation with dated evidence, an exportable packet, and fingerprint checks before independent review.
 
 ## 0.6.0 developer preview
 
