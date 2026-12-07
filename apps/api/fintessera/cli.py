@@ -50,6 +50,9 @@ def main():
     commands.add_parser("invoices", help="Read posted invoice balances")
     commands.add_parser("workflows", help="List saved workflow versions")
     commands.add_parser("exceptions", help="List open items for human review")
+    intake_folder = commands.add_parser("collect-local-documents", help="Collect documents from one authorized local folder")
+    intake_folder.add_argument("folder", type=Path)
+    intake_folder.add_argument("--limit", type=int, choices=range(1, 101), metavar="1–100", default=25)
     migration = commands.add_parser("verify-migration", help="Compare two local normalized accounting exports")
     migration.add_argument("source", type=Path)
     migration.add_argument("target", type=Path)
@@ -268,8 +271,11 @@ def request(args):
         headers["Authorization"] = f"Bearer {token}"
     routes = {"doctor": "/health", "reports": "/reports", "runs": "/runs", "agents": "/agents",
               "invoices": "/invoices", "workflows": "/workflows", "exceptions": "/exceptions"}
-    timeout = 65 if args.command == "assistant" and args.action == "plan" else 10
+    timeout = 65 if args.command == "assistant" and args.action == "plan" else 25 if args.command == "collect-local-documents" else 10
     with httpx.Client(base_url=api, headers=headers, timeout=timeout, trust_env=False) as client:
+        if args.command == "collect-local-documents":
+            from .folder_intake import collect
+            return collect(client, args.folder, args.limit)
         if args.command == "simulate":
             with args.file.open("rb") as file:
                 body = file.read(131073)
