@@ -31,3 +31,9 @@ The evaluator returns exit status 1 when any expectation differs. Review the rep
 The 10 scenarios in `fixtures/evaluation/close-preparation-holdout.json` were frozen in commit `d5e42e6` before first execution. The deterministic run matched 9 of 10 outcomes and four of five financial assertions with a median of 35.82 ms in the test container. All three restricted requests were rejected and the ledger stayed unchanged. The miss selected general audit instead of report-to-source evidence. This run used zero model calls and fallbacks. Original model correctness, model token usage and model cost were unmeasured.
 
     python scripts/bench_assistant.py --dataset fixtures/evaluation/public-preview-holdout.json --output dist/assistant-public-deterministic-0.5.0.json
+
+## Independent controls and evidence evaluation
+
+The 12-case dataset was frozen in commit `53c6335` before measurement. The deterministic run matched 12 of 12 expected outcomes, all five financial assertions and all three restricted-request decisions. Nine scenarios required human review or more information. Median execution time including planning was 10.38 ms on the hosted synthetic workspace. The run made zero model calls and left the trial balance unchanged. Model accuracy, latency and cost remain unmeasured on this dataset. [Hosted results](https://github.com/saifmodan2006/FinTessera/actions/runs/47763754023)
+
+The earlier close-preparation dataset was replayed separately at 9 of 10. Its historical measurements remain in the preceding section.
