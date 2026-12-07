@@ -24,6 +24,22 @@ def trace(db, tenant, journal_id):
     edges = [{"from": "source", "to": run.id, "relation": "supports"},
              {"from": run.id, "to": journal_id, "relation": "posted_as"},
              {"from": journal_id, "to": "verification", "relation": "checked_by"}]
+    if review_id := run.evidence.get("review_id"):
+        observed = run.evidence.get("observations", {}).get("fields", {})
+        nodes.append({"id": review_id, "kind": "document_review", "label": "Reviewed source document",
+                      "detail": {"sha256": run.evidence.get("sha256"),
+                                 "corrected_fields": run.evidence.get("corrected_fields", [])}})
+        edges.append({"from": review_id, "to": run.id, "relation": "prepared_from"})
+        for field, detail in sorted(observed.items()):
+            field_id = f"{review_id}:{field}"
+            nodes.append({"id": field_id, "kind": "extracted_field", "label": field,
+                          "detail": {"observation": detail, "reviewed_value": run.evidence["fields"].get(field)}})
+            edges.append({"from": review_id, "to": field_id, "relation": "extracted"})
+            edges.append({"from": field_id, "to": run.id, "relation": "reviewed_for"})
+    if original := journal["reversal_of"]:
+        nodes.append({"id": original, "kind": "journal", "label": "Reversed journal",
+                      "detail": {"trace_path": f"/journals/{original}/evidence-graph"}})
+        edges.append({"from": journal_id, "to": original, "relation": "reverses"})
     approval_events = db.scalars(select(Event).where(Event.tenant == tenant, Event.subject == run.id,
                                 Event.action == "approved").order_by(Event.revision).limit(50))
     for event in approval_events:
@@ -54,6 +70,11 @@ def trace(db, tenant, journal_id):
         nodes.append({"id": related, "kind": "credit_source", "label": credit.proposal["memo"],
                       "detail": credit.evidence})
         edges.append({"from": journal_id, "to": related, "relation": "consumes_credit"})
+    if invoice_id := run.evidence.get("original_invoice_id"):
+        invoice = ledger.get_run(db, tenant, invoice_id)
+        nodes.append({"id": invoice_id, "kind": "invoice", "label": invoice.proposal["memo"],
+                      "detail": {"reference": invoice.evidence["fields"]["number"]}})
+        edges.append({"from": journal_id, "to": invoice_id, "relation": "credits_invoice"})
     if run.evidence.get("kind") == "fx_payment":
         nodes.append({"id": "exchange", "kind": "fx_settlement", "label": "Dated FX settlement",
                       "detail": {"quote": run.evidence["settlement"], "invoice_rate": run.evidence["invoice_rate"],

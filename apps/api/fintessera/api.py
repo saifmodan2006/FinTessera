@@ -21,6 +21,7 @@ from .db import database, migrate
 from .demo import seed
 from .documents import MAX_DOCUMENT, bank_rows, import_csv, import_xlsx, invoice_draft, invoice_workbook, match
 from .models import Event, Identity, Journal, Run, Workspace
+from .posting_recovery import assess as assess_posting
 from .spreadsheet import MEDIA as WORKBOOK_MEDIA, STATEMENT_WORKBOOK
 from .schemas import Draft, Input, Invoice, PostingDate, Proposal, Reference
 
@@ -188,6 +189,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         run = ledger.get_run(db, actor.tenant, str(run_id))
         journal = db.scalar(select(Journal.id).where(Journal.tenant == actor.tenant, Journal.run_id == run.id))
         return {**run_info(run), "journal_id": journal}
+
+    @app.get("/runs/{run_id}/recovery")
+    def recover_run(run_id: UUID, db: Db, actor: Actor):
+        return assess_posting(db, actor.tenant, str(run_id))
 
     @app.post("/runs/{run_id}/approve")
     def approve(run_id: UUID, data: Preview, db: Db, actor: Actor):
