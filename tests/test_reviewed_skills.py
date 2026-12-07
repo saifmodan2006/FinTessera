@@ -5,6 +5,7 @@ import pytest
 
 from fintessera import reviewed_skills as external
 from fintessera.ledger import LedgerError
+from tests.test_accounting import READ, client, url
 
 
 DOCUMENT = b"---\nname: invoice-aging\ndescription: Review dated balances.\n---\nReview a local statement.\n"
@@ -31,7 +32,7 @@ def test_local_and_pinned_lookup_preserve_reviewed_files(tmp_path, monkeypatch):
 
     def response(request):
         assert request.method == "GET"
-        assert str(request.url).startswith(external.RAW + "/")
+        assert str(request.url).startswith(f"https://raw.githubusercontent.com/openaccountant/skills/{external.REVISION}/")
         return httpx.Response(200, content=data[request.url.path.rsplit("/", 1)[-1]])
 
     monkeypatch.setattr(external.httpx, "Client", lambda **kwargs: original_client(
@@ -52,3 +53,21 @@ def test_scanner_flags_risky_instruction_patterns():
     assert set(external.scan(risky)) == {
         "override_instructions", "executable_instructions", "network_or_external_references", "declared_tool_permissions",
     }
+
+
+def test_reviewed_vendor_adapter_uses_only_normalized_supplier_statement(client):
+    spec = external.VENDOR
+    path = f"/skills/external/{spec.name}/check"
+    statement = {"direction": "purchase", "party": "Synthetic Supplier", "as_of": "2026-07-31",
+                 "currency": "INR", "lines": [{"invoice": "INV-EXT-101", "outstanding_minor": 91100}]}
+    assert client.post(path, json=statement).status_code == 401
+    before = client.get("/evidence", headers=READ).json()
+    result = client.post(path, headers=READ, json=statement)
+    assert result.status_code == 200, result.text
+    record = result.json()
+    assert record["revision"] == spec.revision
+    assert record["capability"] == "reconcile_counterparty_statement"
+    assert record["comparison"]["lines"][0]["status"] == "statement_only"
+    assert record["comparison"]["lines"][0]["difference_minor"] == 91100
+    assert client.post(path, headers=READ, json={**statement, "direction": "sale"}).status_code == 422
+    assert client.get("/evidence", headers=READ).json() == before

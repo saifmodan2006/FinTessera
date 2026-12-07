@@ -31,6 +31,7 @@ def main():
     skills.add_argument("--version", help="Require the matching FinTessera version")
     skills.add_argument("--root", type=Path, default=Path("skills"))
     reviewed = commands.add_parser("reviewed-skill", help="Inspect or import the pinned external accounting reference")
+    reviewed.add_argument("--name", choices=("invoice-aging", "vendor-statement-reconciliation"), default="invoice-aging")
     reviewed.add_argument("--source", type=Path, help="Read a local copy of the two pinned files instead of downloading them")
     reviewed.add_argument("--review-dir", type=Path, help="Copy the reference to a documentation review directory")
     commands.add_parser("agents", help="List available deterministic agents")
@@ -93,7 +94,7 @@ def main():
         if args.command == "reviewed-skill":
             from .reviewed_skills import import_reference
 
-            print(json.dumps(import_reference(args.source, args.review_dir), indent=2))
+            print(json.dumps(import_reference(args.source, args.review_dir, args.name), indent=2))
             return
         if args.command == "doctor" and args.setup:
             from .setup_check import check
