@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Callable
 from time import perf_counter_ns
 
@@ -157,6 +157,24 @@ def review_foreign_exposure(db, tenant):
     return {"items": rows, "scanned_limit": 200, "escalate": any(row["legacy_allocation_review"] for row in rows)}
 
 
+def review_credit_register(db, tenant):
+    from .credits import CONTROL, balances
+
+    expected = defaultdict(int)
+    items = balances(db, tenant, date.max)
+    for item in items:
+        expected[item.direction] += item.remaining_minor
+    observed = {row["code"]: row["balance"] for row in report(db, tenant)["accounts"]}
+    controls = [
+        {"direction": direction, "account": code, "available_minor": expected[direction],
+         "ledger_minor": observed.get(code, 0)}
+        for direction, (code, _, _) in CONTROL.items()
+    ]
+    return {"currency": "INR", "sources": len(items), "controls": controls,
+            "escalate": any(row["available_minor"] != row["ledger_minor"] for row in controls)
+            or any(item.remaining_minor < 0 for item in items)}
+
+
 def verify_posted_sources(db, tenant):
     from .ledger import verification
 
@@ -190,6 +208,8 @@ AGENTS = {
                                "review_foreign_exposure", review_foreign_exposure),
     "source-integrity": Agent("Verify recent posted journal lines against approved proposal digests",
                                "verify_recent_journals", verify_posted_sources),
+    "credit-register-review": Agent("Reconcile advances and credit notes with their control accounts",
+                                    "review_credit_register", review_credit_register),
 }
 
 

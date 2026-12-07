@@ -101,6 +101,11 @@ def prepare(db, actor, source, proposal, evidence, reversal_of=None):
     require(actor, "preparer")
     revision = lock_workspace(db, actor.tenant)
     validate(db, actor.tenant, proposal)
+    from .credits import RESERVED
+
+    if (not reversal_of and any(line.account in RESERVED for line in proposal.lines)
+            and evidence.get("kind") not in ("credit_source", "credit_application", "advance_refund")):
+        raise LedgerError("Use the credit workflow for advances and credits control accounts", 409)
     if db.scalar(select(Run.id).where(Run.tenant == actor.tenant, Run.source == source)):
         raise LedgerError("Source already exists in this workspace", 409)
     content = proposal.model_dump(mode="json")
@@ -189,6 +194,8 @@ def execute(db, actor, run_id, token):
     validate(db, actor.tenant, proposal)
     from .subledger import validate_posting
     validate_posting(db, run, proposal)
+    from .credits import validate_posting as validate_credit
+    validate_credit(db, run, proposal)
     journal = Journal(tenant=actor.tenant, id=str(uuid4()), run_id=run.id, source=run.source,
                       booked=proposal.booked, memo=proposal.memo,
                       currency=proposal.currency, reversal_of=run.reversal_of)

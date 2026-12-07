@@ -6,6 +6,7 @@ import type { Api, Run, WorkspaceIdentity } from "./types";
 import { json, money } from "./types";
 import { Resource, Table } from "./workspace";
 import { StatementReview } from "./statement-review";
+import { CreditRegister } from "./credit-register";
 
 type InvoiceBalance = {
   id: string; number: string; party: string; direction: "purchase" | "sale";
@@ -87,10 +88,10 @@ export function Invoices({ api, identity, version, review }: {
       <div className="actions"><button className="button primary" disabled={working}>Prepare allocation draft</button>
         <button type="button" className="button" onClick={() => setInvoice(undefined)}>Close</button></div>
     </form></section>}
+    <Resource<InvoiceBalance[]> api={api} path="/invoices" version={version}>{items => <>
     <section className="panel">
       <div className="panel-heading"><h2>Posted invoices</h2></div>
-      <Resource<InvoiceBalance[]> api={api} path="/invoices" version={version}>{items =>
-        <Table headings={["Invoice", "Counterparty", "Type", "Due date", "Total", "Paid", "Outstanding", "Action"]}
+        <Table headings={["Invoice", "Counterparty", "Type", "Due date", "Total", "Applied", "Outstanding", "Action"]}
           rows={items.filter(item => direction === "all" || item.direction === direction).map(item => [
             item.number, item.party, item.direction === "purchase" ? "Payable" : "Receivable",
             item.due ?? "—", money(item.total), money(item.paid), money(item.remaining),
@@ -99,8 +100,11 @@ export function Invoices({ api, identity, version, review }: {
                 setError(""); setPaymentUnit("foreign"); setInvoice(item);
               }}>Allocate payment</button>
               : "—"
-          ])} empty="No posted invoices match the selected type." />}</Resource>
+          ])} empty="No posted invoices match the selected type." />
     </section>
+    <CreditRegister api={api} version={version} canPrepare={identity.role === "preparer"}
+      invoices={items.filter(item => !item.fx)} review={review} />
+    </>}</Resource>
     <StatementReview api={api} />
   </>;
 }

@@ -42,6 +42,12 @@ def trace(db, tenant, journal_id):
         nodes.append({"id": link.invoice_run, "kind": "invoice", "label": "Allocated invoice",
                       "detail": {"allocated_minor": link.amount}})
         edges.append({"from": journal_id, "to": link.invoice_run, "relation": "allocated_to"})
+    if credit_id := run.evidence.get("credit_id"):
+        credit = ledger.get_run(db, tenant, credit_id)
+        related = db.scalar(select(Journal.id).where(Journal.tenant == tenant, Journal.run_id == credit.id))
+        nodes.append({"id": related, "kind": "credit_source", "label": credit.proposal["memo"],
+                      "detail": credit.evidence})
+        edges.append({"from": journal_id, "to": related, "relation": "consumes_credit"})
     if run.evidence.get("kind") == "fx_payment":
         nodes.append({"id": "exchange", "kind": "fx_settlement", "label": "Dated FX settlement",
                       "detail": {"quote": run.evidence["settlement"], "invoice_rate": run.evidence["invoice_rate"],

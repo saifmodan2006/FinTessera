@@ -59,6 +59,6 @@
 
 ## Invoice aging development
 
-Posted purchase and sales invoices can carry a due date. The web workspace, authenticated API, SDK, and stdio MCP expose dated payable and receivable aging. The workspace, API, and stdio MCP compare normalized INR open-item statements to dated posted invoice balances. Advances and credit-note allocation remain open. [Aging guide](INVOICE-AGING.md) · [Statement reconciliation](STATEMENT-RECONCILIATION.md)
+Posted purchase and sales invoices can carry a due date. The web workspace, authenticated API, SDK, and stdio MCP expose dated payable and receivable aging. The workspace, API, and stdio MCP compare normalized INR open-item statements to dated posted invoice balances. The development branch adds INR supplier and customer advances, credit notes tied to the original invoice, and an executable control-account check. [Aging guide](INVOICE-AGING.md) · [Statement reconciliation](STATEMENT-RECONCILIATION.md) · [Credit register](CREDIT-REGISTER.md)
 
 The development API and stdio MCP compare normalized purchase orders, receipts, and supplier invoices, including multiple receiving documents for one PO line. Native document extraction and automatic purchasing-system synchronization remain open. [Three-way matching guide](THREE-WAY-MATCH.md)

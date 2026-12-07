@@ -14,6 +14,7 @@ from .evidence_graph import report_sources, trace
 from .exceptions import inbox
 from .subledger import AgingReport, InvoiceDirection, aging, invoice_balances
 from .procurement import PurchaseMatch, compare as compare_purchase
+from .credits import CreditBalance, balances as credit_balances
 from .statements import Statement, StatementReport, reconcile
 from .workflows import runs as workflow_runs
 from .ledger import authenticate, chart, readback, report, simulate, verification
@@ -129,6 +130,12 @@ def tools_for(mcp, read, *, draft=None):
         """Report payable or receivable aging in INR minor units as of an explicit date."""
         with read() as (db, tenant):
             return aging(db, tenant, direction, as_of)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_credit_balances(as_of: date, direction: InvoiceDirection | None = None) -> list[CreditBalance]:
+        """Review posted INR advances and unapplied credit notes at the requested date."""
+        with read() as (db, tenant):
+            return credit_balances(db, tenant, as_of, direction)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def reconcile_counterparty_statement(statement: Statement) -> StatementReport:

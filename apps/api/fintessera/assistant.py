@@ -47,6 +47,7 @@ class PlanStep(Input):
 
 
 SKILLS = {
+    "credit-register-review": "advance-credit-review",
     "invoice-intake": "invoice-document-review",
     "workflow-recovery": "scheduled-workflow-review",
     "bank-reconciliation": "bank-reconciliation",

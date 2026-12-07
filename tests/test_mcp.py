@@ -25,12 +25,14 @@ def test_mcp_stdio_discovery_and_execution(tmp_path):
                 init = await session.initialize()
                 assert init.serverInfo.name == "FinTessera"
                 tools = (await session.list_tools()).tools
-                assert len(tools) == 21
+                assert len(tools) == 22
                 assert {"list_posted_invoices", "list_exceptions", "get_evidence_graph"} <= {tool.name for tool in tools}
                 assert not (await session.call_tool("list_exceptions", {})).isError
                 assert all(tool.annotations.readOnlyHint for tool in tools)
                 aging = await session.call_tool("get_invoice_aging", {"direction": "sale", "as_of": "2026-07-12"})
                 assert not aging.isError
+                credits = await session.call_tool("get_credit_balances", {"as_of": "2026-07-12"})
+                assert not credits.isError and credits.structuredContent["result"] == []
                 assert aging.structuredContent["outstanding_minor"] == 0
                 assert (await session.call_tool("get_invoice_aging", {"direction": "all"})).isError
                 matched = await session.call_tool("compare_purchase_documents", {"documents": purchase_example()})

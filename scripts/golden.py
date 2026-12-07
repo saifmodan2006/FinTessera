@@ -156,6 +156,48 @@ def expanded_scenario(api, compose):
             "payable_aging": aging, "workflow": checkpoint, "ofx_imported": True}
 
 
+def credit_scenario(api):
+    booked = "2026-07-22"
+
+    def draft(path, **fields):
+        return request(api, path, token=PREP, status=201, payload={"booked": booked, **fields})
+
+    def approve(run):
+        return request(api, f"/runs/{run['id']}/approve", token=APPROVER, payload={"digest": run["digest"]})["token"]
+
+    def execute(run, token, status=200):
+        return request(api, f"/runs/{run['id']}/execute", token=APPROVER,
+                       payload={"token": token}, status=status)
+
+    invoice = draft("/documents/invoice", direction="purchase", party="Golden Credit Supplier",
+                    number="GOLD-CREDIT-INVOICE", currency="INR", total="100.00")
+    execute(invoice, approve(invoice))
+    advance = draft("/credits/advances", direction="purchase", party="Golden Credit Supplier",
+                    reference="GOLD-ADVANCE", amount=6000)
+    execute(advance, approve(advance))
+    apply_path = f"/credits/{advance['id']}/apply"
+    first = draft(apply_path, invoice_id=invoice["id"], reference="GOLD-USE", amount=4000)
+    competing = draft(apply_path, invoice_id=invoice["id"], reference="GOLD-OVERUSE", amount=4000)
+    first_token, competing_token = approve(first), approve(competing)
+    application = execute(first, first_token)["journal"]
+    execute(competing, competing_token, 409)
+    note = draft("/credits/notes", invoice_id=invoice["id"], reference="GOLD-NOTE", amount=1000)
+    execute(note, approve(note))
+    note_use = draft(f"/credits/{note['id']}/apply", invoice_id=invoice["id"], reference="GOLD-NOTE-USE", amount=1000)
+    execute(note_use, approve(note_use))
+    open_items = request(api, f"/invoices?through={booked}", token=READER)
+    remaining = next(row["remaining"] for row in open_items if row["id"] == invoice["id"])
+    assert remaining == 5000
+    credits = request(api, f"/credits?through={booked}&direction=purchase", token=READER)
+    assert {row["id"]: row["remaining_minor"] for row in credits} == {advance["id"]: 2000, note["id"]: 0}
+    check = request(api, "/agents/credit-register-review", token=READER, payload=b"")
+    assert not check["result"]["escalate"]
+    evidence = request(api, f"/journals/{application['id']}/evidence-graph", token=READER)
+    assert {"allocated_to", "consumes_credit"} <= {edge["relation"] for edge in evidence["edges"]}
+    return {"invoice_remaining_minor": remaining, "credits": credits, "overuse_rejected": True,
+            "control_check": check["result"], "evidence_graph": evidence}
+
+
 def rehearse_database(compose):
     db = ("exec", "-T", "db")
     user = ("-U", "fintessera")
@@ -269,6 +311,8 @@ def main():
             result["restore_rehearsal"] = rehearse_database(compose)
         if args.browser:
             result["browser"] = verify_browser(api, web)
+        if args.expanded or args.preview:
+            result["credit_register"] = credit_scenario(api)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"Acceptance passed in {time.perf_counter() - started:.2f}s. Evidence: {args.output}")
