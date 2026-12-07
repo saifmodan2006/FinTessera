@@ -58,3 +58,25 @@ def test_bounded_many_to_many_match_release_and_reversal(client):
     assert client.post(batch_path + "/release", headers=APPROVER, json=reason).status_code == 409
     assert execute(client, reversal, token).status_code == 200
     assert client.post(match, headers=APPROVER, json=selection).status_code == 409
+
+
+def test_legacy_match_must_be_released_before_reversal_and_cannot_reuse_reversed_cash(client):
+    journal_id = cash(client, "Legacy reconciliation release", 1900)
+    raw = b"reference,booked,amount,memo\nLEGACY-ROW,2026-07-22,19.00,Legacy deposit\n"
+    assert client.post("/bank/import", headers={**PREP, "Content-Type": "text/csv"}, content=raw).status_code == 201
+    matching = "/bank/legacy-row/match"
+    selection = {"journal_id": journal_id}
+    assert client.post(matching, headers=APPROVER, json=selection).status_code == 200
+    reversal = client.post(f"/journals/{journal_id}/reverse", headers=PREP, json={"booked": "2026-07-24"}).json()
+    token = approve(client, reversal).json()["token"]
+    assert execute(client, reversal, token).status_code == 409
+    reason = {"reason": "Undo incorrect match"}
+    path = "/bank/release-match?reference=legacy-row"
+    assert client.post(path, headers=PREP, json=reason).status_code == 403
+    assert client.post(path, headers=APPROVER, json=reason).json()["journal_ids"] == [journal_id]
+    assert execute(client, reversal, token).status_code == 200
+    row = next(entry for entry in client.get("/bank", headers=READ).json() if entry["reference"] == "legacy-row")
+    assert row["status"] == "Unmatched"
+    assert client.post(matching, headers=APPROVER, json=selection).status_code == 409
+    assert any(event["action"] == "bank_match_released" and event["detail"]["reason"] == reason["reason"]
+               for event in client.get("/evidence", headers=READ).json())
