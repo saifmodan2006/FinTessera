@@ -4,7 +4,7 @@ Install the wheel and its pinned dependencies in an isolated Python 3.12 environ
 
 The default catalog is read-only. To opt in to preparation, have the database operator issue a dedicated accountant credential with fintessera member draft-api WORKSPACE USER, and set FINTESSERA_MCP_ALLOW_DRAFTS=1 in the server environment. This adds one tool that simulates the journal and saves a pending draft. A separate authorized approver uses the workspace to review and post it. There is no MCP posting path.
 
-The automated tests verify stdio and authenticated loopback Streamable HTTP with the official Python SDK. The public MCP Registry entry uses a separate synthetic demo container. [Registry installation](MCP-REGISTRY.md)
+The automated tests verify stdio and authenticated loopback Streamable HTTP with the official Python SDK. The public MCP Registry entry uses a separate synthetic demo container. [Registry installation](REGISTRY-DISTRIBUTION.md)
 
 ## Default tool catalog for v0.5.0
 
