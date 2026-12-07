@@ -62,6 +62,39 @@ test("prepares a supplier advance in the accessible invoice workspace", async ({
   await expect(page.getByRole("button", { name: "Approve reviewed entry" })).toHaveCount(0);
 });
 
+test("prepares and downloads a dated close packet on mobile", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await demo(page);
+  await page.getByRole("button", { name: "Workspace menu" }).click();
+  await page.getByRole("link", { name: "Workflows", exact: true }).click();
+  const identifier = `browser-close-${Date.now()}`;
+  await page.getByLabel("Identifier").fill(identifier);
+  await page.getByLabel("Workflow title").fill("Browser July close");
+  await page.getByLabel("Step type").selectOption("month_end_packet");
+  await page.getByLabel("Accounting month").fill("2026-07");
+  await page.getByRole("button", { name: "Add step", exact: true }).click();
+  await page.getByRole("button", { name: "Save version" }).click();
+  const version = page.getByRole("region", { name: "Saved versions" }).getByRole("listitem").filter({ hasText: identifier });
+  await version.getByRole("button", { name: "Start workflow" }).click();
+  const run = page.getByRole("region", { name: "Execution history" }).getByRole("listitem").filter({ hasText: identifier });
+  await run.getByRole("button", { name: "Run next step" }).click();
+  await run.getByRole("button", { name: "Inspect close package" }).click();
+  const close = page.getByRole("region", { name: "Close preparation package" });
+  await expect(close.getByRole("heading")).toContainText("2026-07-31");
+  await expect(close.getByText("Awaiting review", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const audit = await new AxeBuilder({ page }).include("#main-content")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(audit.violations).toEqual([]);
+  await close.screenshot({ path: testInfo.outputPath("close-package-mobile.png") });
+  const received = page.waitForEvent("download");
+  await close.getByRole("button", { name: "Download close package" }).click();
+  const download = await received;
+  const packet = JSON.parse(await readFile(await download.path(), "utf8"));
+  expect(packet.packet.trial_balance.debits).toBe(packet.packet.trial_balance.credits);
+  expect(packet.packet.snapshot_sha256).toMatch(/^[a-f0-9]{64}$/);
+});
+
 test("desktop, tablet and mobile layouts with accessibility checks", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1024 });
   await page.goto("/");

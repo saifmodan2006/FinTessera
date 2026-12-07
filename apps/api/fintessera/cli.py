@@ -50,6 +50,10 @@ def main():
     commands.add_parser("invoices", help="Read posted invoice balances")
     commands.add_parser("workflows", help="List saved workflow versions")
     commands.add_parser("exceptions", help="List open items for human review")
+    migration = commands.add_parser("verify-migration", help="Compare two local normalized accounting exports")
+    migration.add_argument("source", type=Path)
+    migration.add_argument("target", type=Path)
+    migration.add_argument("--config", type=Path, help="Read reviewed account mappings and minor-unit tolerances")
     commands.add_parser("runs", help="List recent accounting runs")
     tally = commands.add_parser("tally-ledgers", help="Read a local TallyPrime ledger-master export")
     tally.add_argument("file", type=Path)
@@ -62,6 +66,9 @@ def main():
         page.add_argument("--limit", type=int, default=100)
     erp_readback = commands.add_parser("erpnext-verify-invoice", help="Read a submitted ERPNext invoice by exact external ID")
     erp_readback.add_argument("external_id")
+    erp_harness = commands.add_parser("erpnext-verify-synthetic", help="Verify a populated synthetic company against an expected manifest")
+    erp_harness.add_argument("manifest", type=Path)
+    erp_harness.add_argument("--page-size", type=int, choices=range(1, 101), metavar="1–100", default=20)
     commands.add_parser("mcp", help="Start the read-only MCP server over stdio")
     mcp_http = commands.add_parser("mcp-http", help="Start read-only Streamable HTTP on loopback")
     mcp_http.add_argument("--port", type=int, choices=range(1024, 65536), metavar="1024–65535", default=8089)
@@ -91,6 +98,19 @@ def main():
     serve.add_argument("--port", type=int, default=8088)
     args = parser.parse_args()
     try:
+        if args.command == "verify-migration":
+            from .migration_verify import Comparison, compare, read_export, read_limited
+
+            try:
+                options = json.loads(read_limited(args.config)) if args.config else {}
+                if not isinstance(options, dict) or set(options) - {"account_mapping", "tolerance_minor"}:
+                    raise ValueError("Invalid migration options")
+                comparison = Comparison(source=read_export(args.source), target=read_export(args.target), **options)
+            except (ValueError, RecursionError) as exc:
+                raise LedgerError("The migration export or its configuration is invalid") from exc
+            result = compare(comparison)
+            print(json.dumps(result, indent=2))
+            raise SystemExit(2 if result["status"] == "differences" else 0)
         if args.command == "reviewed-skill":
             from .reviewed_skills import import_reference
 
@@ -133,6 +153,20 @@ def main():
         if args.command == "tally-ledgers":
             from .tally import ledger_export
             print(json.dumps(ledger_export(args.file, args.company), indent=2))
+            return
+        if args.command == "erpnext-verify-synthetic":
+            from .connectors import erpnext_from_env
+            from .erpnext_verify import ExpectedCompany, verify
+
+            try:
+                with args.manifest.open("rb") as stream:
+                    raw = stream.read(32769)
+                if len(raw) > 32768:
+                    raise ValueError("Manifest exceeds 32 KiB")
+                expected = ExpectedCompany.model_validate_json(raw)
+            except ValueError as exc:
+                raise LedgerError("Supply a valid synthetic ERPNext verification manifest") from exc
+            print(json.dumps(verify(erpnext_from_env(), expected, page_size=args.page_size), indent=2))
             return
         if args.command in ("erpnext-invoices", "erpnext-companies", "erpnext-accounts",
                             "erpnext-ledger", "erpnext-verify-invoice"):

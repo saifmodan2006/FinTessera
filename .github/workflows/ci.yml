@@ -21,6 +21,11 @@ jobs:
       - run: python -m pytest
       - name: Verify the pinned external vendor statement reference
         run: python -m fintessera reviewed-skill --name vendor-statement-reconciliation --review-dir "$RUNNER_TEMP/accounting-references"
+      - run: python -c "from tests.test_migration_verify import create_action_fixture; create_action_fixture()"
+      - uses: ./extensions/github-action/migration
+        with:
+          source: ${{ runner.temp }}/migration-source
+          target: ${{ runner.temp }}/migration-target
       - run: python scripts/bench.py
       - name: Measure the frozen controls and evidence holdout
         continue-on-error: true
