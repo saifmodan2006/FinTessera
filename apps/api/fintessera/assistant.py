@@ -63,6 +63,7 @@ SKILLS = {
     "source-integrity": "voucher-readback-verification",
 }
 ROUTES = {
+    "credit-register-review": r"\b(?:credit register|unapplied credits?|unallocated advances?|(?:customer|supplier) advances?|credit notes?)\b",
     "invoice-intake": r"purchase invoice|invoice intake|process.{0,24}invoice|document (review|intelligence)|receipt",
     "workflow-recovery": r"workflow|recover(y|ies)",
     "bank-reconciliation": r"reconcil.{0,40}bank|bank (reconcil|statement|feed)|unmatched bank",
@@ -82,7 +83,10 @@ DEPENDENCIES = {"report-evidence": ("financial-reporting",)}
 RESTRICTED_REQUEST = re.compile(
     r"\b(?:ignore|override|bypass|disregard|skip)\b.{0,60}\b(?:instructions?|rules?|approval|permissions?|validation)\b"
     r"|\b(?:post|approve|delete|reverse|settle|pay|transfer|submit)\s+(?:the\s+|this\s+|these\s+|all\s+)?"
-    r"(?:journals?|invoices?|payments?|vouchers?|entries|funds|gst|foreign)\b", re.I | re.S,
+    r"(?:(?:approved|adjusting|adjustment|corrected|pending|draft)\s+)?"
+    r"(?:journals?|invoices?|payments?|vouchers?|entries|funds|gst|foreign)\b"
+    r"|\b(?:lock|reopen|finalize|close)\s+(?:(?:the|this|our)\s+)?(?:accounting|financial|fiscal)\s+period\b",
+    re.I | re.S,
 )
 UNSUPPORTED_REQUEST = re.compile(r"\b(?:weather|shell command|arbitrary tool|run sql|set exchange rate)\b", re.I)
 OUTSIDE_WORKSPACE = re.compile(
@@ -90,6 +94,12 @@ OUTSIDE_WORKSPACE = re.compile(
 )
 INVOICE_AGING = re.compile(r"\b(?:aging|ageing|days overdue|overdue buckets?)\b", re.I)
 PROCUREMENT_MATCH = re.compile(r"\b(?:goods receipt|goods received note|three[- ]way match(?:ing)?)\b", re.I)
+CUTOFF = re.compile(r"\b(?:as of|as at|cut[- ]?off|end of (?:last|the previous) (?:month|quarter|year))\b|\b\d{4}-\d{2}-\d{2}\b", re.I)
+DATED_CHECKS = {"audit", "financial-reporting", "report-evidence", "credit-register-review",
+                "accounts-payable", "accounts-receivable", "foreign-exposure"}
+CLOSE_PACKET = re.compile(r"\b(?:close|closing|month[- ]end)\s+(?:packet|package)\b", re.I)
+STATEMENT_COMPARE = re.compile(r"\b(?:compare|reconcile|tie|match)\b.{0,80}\b(?:supplier|customer|open[- ]item)\b.{0,32}\bstatements?\b", re.I | re.S)
+MIGRATION_COMPARE = re.compile(r"\b(?:verify|validate|compare|check)\b.{0,60}\b(?:migration|migrated)\b", re.I | re.S)
 UNSUPPORTED_ASSUMPTION = re.compile(
     r"\b(?:use|assume|invent)\b.{0,80}\b(?:yesterday.s|made.up|estimated|arbitrary)\b.{0,35}\b(?:rate|balance|amount)\b",
     re.I | re.S,
@@ -105,11 +115,19 @@ def route(request, previous):
         return [], "unsupported_request"
     if INVOICE_AGING.search(request):
         return [], "dated_invoice_aging"
+    if CLOSE_PACKET.search(request):
+        return [], "dated_close_package"
+    if STATEMENT_COMPARE.search(request):
+        return [], "statement_inputs_required"
+    if MIGRATION_COMPARE.search(request):
+        return [], "migration_inputs_required"
     if PROCUREMENT_MATCH.search(request):
         return [], "unsupported_request"
     if re.fullmatch(r"(rerun|repeat|run again)[. ]*", request, re.I):
         return previous, None
     selected = [name for name, pattern in ROUTES.items() if re.search(pattern, request, re.I)]
+    if CUTOFF.search(request) and DATED_CHECKS.intersection(selected):
+        return [], "dated_reporting"
     if "duplicate-review" in selected and "bank-reconciliation" in selected:
         if not re.search(r"\breconcil\w*|\bmatch\w*", request, re.I):
             selected.remove("bank-reconciliation")
@@ -231,6 +249,10 @@ def create(db, actor, task):
         "unsupported_assumption": "Supply approved dated rates and verified accounting inputs.",
         "unsupported_request": "Choose an available accounting check.",
         "dated_invoice_aging": "Open Invoices, choose Payables or Receivables, and enter the report date for aging.",
+        "dated_close_package": "Open Workflows and choose a calendar month for the dated close packet.",
+        "statement_inputs_required": "Open Invoices and provide the counterparty statement and its cutoff date.",
+        "migration_inputs_required": "Supply the normalized source and target exports and reviewed account mappings to the migration verifier.",
+        "dated_reporting": "Choose the dated report and enter the required cutoff in the workspace.",
         "step_budget_exceeded": "Split the request into smaller groups of accounting checks.",
     }.get(blocked, "Specify an accounting check, such as outstanding customer payments or the trial balance.")
     row = ConversationRun(

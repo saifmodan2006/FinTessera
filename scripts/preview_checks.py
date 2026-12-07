@@ -63,15 +63,15 @@ def session_checks(web, compose):
             "separate_workspace_read": True, "session_revoked": True}
 
 
-def worksheet_fixture(compose):
-    # Generate an ordinary spreadsheet with a text amount and a synthetic memo.
-    workbook = """
+def worksheet_fixture(compose, headings, rows):
+    workbook = f"""
 from io import BytesIO
 from base64 import b64encode
 from openpyxl import Workbook
 book = Workbook()
-book.active.append(("reference", "booked", "amount", "memo"))
-book.active.append(("PREVIEW-XLSX-1", "2026-07-08", "-19.25", "Synthetic stationery"))
+book.active.append({headings!r})
+for row in {rows!r}:
+    book.active.append(row)
 data = BytesIO()
 book.save(data)
 print(b64encode(data.getvalue()).decode())
@@ -109,8 +109,10 @@ print('isolation verified')
 """, capture=True)
     assert parser == "isolation verified"
     access = session_checks(web, compose)
-    statement = request(api, "/bank/import", token=PREP, payload=worksheet_fixture(compose),
-                        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", status=201)
+    xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    bank = worksheet_fixture(compose, ("reference", "booked", "amount", "memo"),
+                             [("PREVIEW-XLSX-1", "2026-07-08", "-19.25", "Synthetic stationery")])
+    statement = request(api, "/bank/import", token=PREP, payload=bank, content_type=xlsx, status=201)
     assert statement["inserted"] == 1
     cash = request(api, "/bank", token=READER)
     assert next(row for row in cash if row["reference"] == "preview-xlsx-1")["amount"] == -1925
@@ -158,5 +160,17 @@ print('isolation verified')
     trial = package["packet"]["trial_balance"]
     assert trial["debits"] == trial["credits"]
     request(api, f"/workflow-schedules/{close_schedule['id']}/disable", token=PREP, payload=b"")
+    invoice_template = ("number", "party", "direction", "booked", "due", "currency", "total")
+    invoice_file = worksheet_fixture(compose, invoice_template,
+                                     [("PREVIEW-BOOK", "Synthetic vendor", "purchase", "2026-08-01", None, "INR", "43.22")])
+    [workbook_run] = request(api, "/documents/invoice-workbook", token=PREP, payload=invoice_file,
+                             content_type=xlsx, status=201)
+    assert workbook_run["status"] == "pending" and workbook_run["evidence"]["workbook_row"] == 2
+    statement_file = worksheet_fixture(compose, ("invoice", "outstanding_minor"),
+                                       [("REV-0000000000000", 22400)])
+    statement_path = "/invoices/reconcile-statement-workbook?direction=purchase&party=Copper%20Finch%20Studio&as_of=2026-07-12"
+    matched_statement = request(api, statement_path, token=READER, payload=statement_file, content_type=xlsx)
+    assert matched_statement["difference_minor"] == 0 and matched_statement["lines"][0]["status"] == "matched"
     return {"document_worker": parser, "session": access, "workbook": statement, "foreign_invoice": original,
-            "scheduled_workflow": result, "scheduled_close_package": package}
+            "scheduled_workflow": result, "scheduled_close_package": package,
+            "invoice_workbook_draft": workbook_run["id"], "statement_workbook_comparison": matched_statement}

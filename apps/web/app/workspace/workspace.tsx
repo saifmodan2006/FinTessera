@@ -37,6 +37,7 @@ function requestFor(token: string): Api {
       const problem = await response.json().catch(() => ({}));
       throw new Error(problem.detail ?? "The request could not be completed.");
     }
+    if (response.headers.get("content-type")?.startsWith("text/csv")) return await response.text() as T;
     return await response.json() as T;
   };
 }
