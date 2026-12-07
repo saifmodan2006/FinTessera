@@ -2,6 +2,7 @@
 
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor
+from csv import DictReader
 import json
 import os
 from pathlib import Path
@@ -231,6 +232,74 @@ def reconciliation_scenario(api, compose):
     return {"evidence": batch["evidence"], "duplicate_rejected": True, "restart_verified": True, "released": True}
 
 
+def customer_close_scenario(api):
+    cutoff = "2026-07-31"
+    before = request(api, f"/reports?through={cutoff}", token=READER)
+
+    def prepare(path, payload):
+        return request(api, path, token=PREP, payload=payload, status=201)
+
+    def post(run):
+        path = f"/runs/{run['id']}"
+        approval = request(api, path + "/approve", token=APPROVER, payload={"digest": run["digest"]})
+        checked = request(api, path + "/execute", token=APPROVER, payload={"token": approval["token"]})
+        assert checked["status"] == "verified"
+        return checked["journal"]
+
+    customer = "Golden Journey Customer"
+    invoice_fields = {"direction": "sale", "number": "GOLD-CUST-01", "booked": "2026-07-28",
+                      "party": customer, "currency": "INR", "total": "200.00"}
+    invoice = prepare("/documents/invoice", invoice_fields)
+    sales_journal = post(invoice)
+    request(api, "/documents/invoice", token=PREP, payload=invoice_fields, status=409)
+    part = {"invoice_id": invoice["id"], "booked": "2026-07-29"}
+    post(prepare("/payments", part | {"reference": "GOLD-CUST-RECEIPT", "amount": 7000}))
+    credit = prepare("/credits/notes", part | {"reference": "GOLD-CUST-NOTE", "amount": 2500})
+    credit_journal = post(credit)
+    post(prepare(f"/credits/{credit['id']}/apply", part | {"reference": "GOLD-CUST-USE", "amount": 2500}))
+    graph = request(api, f"/journals/{credit_journal['id']}/evidence-graph", token=READER)
+    assert any(edge["relation"] == "credits_invoice" and edge["to"] == invoice["id"] for edge in graph["edges"])
+    assert request(api, f"/journals/{sales_journal['id']}/verification", token=READER)["status"] == "verified"
+    request(api, f"/journals/{sales_journal['id']}/verification", token=OTHER, status=404)
+
+    statement = request(api, "/invoices/reconcile-statement", token=READER, payload={
+        "direction": "sale", "party": customer, "currency": "INR", "as_of": cutoff,
+        "lines": [{"invoice": "GOLD-CUST-01", "outstanding_minor": 11000},
+                  {"invoice": "UNBOOKED-01", "outstanding_minor": 550}],
+    })
+    assert statement["books_minor"] == 10500 and statement["difference_minor"] == 1050
+    assert {row["status"] for row in statement["lines"]} == {"amount_difference", "statement_only"}
+    purchase = json.loads((ROOT / "examples/three-way-purchase.json").read_text(encoding="utf-8"))
+    purchase["invoices"][0].update(unit_minor=130, net_minor=1300)
+    discrepancy = request(api, "/procurement/three-way-match", token=READER, payload=purchase)
+    assert discrepancy["status"] == "review_required"
+    assert any(item["code"] == "unit_price_variance" and item["difference_minor"] == 5
+               for item in discrepancy["exceptions"])
+    after = request(api, f"/reports?through={cutoff}", token=READER)
+    assert after["debits"] == after["credits"] == before["debits"] + 32000
+    for code, expected in {"1000": 7000, "1100": 10500, "4000": 17500}.items():
+        closing = next(row["balance"] for row in after["accounts"] if row["code"] == code)
+        opening = next(row["balance"] for row in before["accounts"] if row["code"] == code)
+        assert closing - opening == expected
+    exceptions_csv = request(api, "/reports/exceptions.csv", token=READER)
+    exceptions = list(DictReader(exceptions_csv.decode().splitlines()))
+    assert any(item["kind"] == "bank" for item in exceptions)
+
+    definition = {"title": "Golden customer close", "nodes": [
+        {"kind": "month_end_packet", "period_start": "2026-07-01", "period_end": cutoff}, {"kind": "human_review"}]}
+    request(api, "/workflows/golden-customer-close", token=PREP,
+            payload={"definition": definition, "expected_version": 0}, method="PUT", status=201)
+    run = prepare("/workflows/golden-customer-close/1/start", b"")
+    path = f"/workflow-runs/{run['id']}"
+    request(api, path + "/advance", token=PREP, payload={"checkpoint": 0})
+    request(api, path + "/advance", token=APPROVER, payload={"checkpoint": 1})
+    package = request(api, path + "/close-package", token=READER)
+    assert package["packet"]["trial_balance"] == after and package["status"] == "completed"
+    assert package["packet"]["journals"]["journal_count"] > 0
+    return {"customer_statement": statement, "purchase_exception": discrepancy, "exception_rows": len(exceptions),
+            "close_sha256": package["review"]["snapshot_sha256"], "closing_debits_minor": after["debits"]}
+
+
 def rehearse_database(compose):
     db = ("exec", "-T", "db")
     user = ("-U", "fintessera")
@@ -347,6 +416,8 @@ def main():
         if args.expanded or args.preview:
             result["credit_register"] = credit_scenario(api)
             result["bank_reconciliation"] = reconciliation_scenario(api, compose)
+        if args.preview:
+            result["customer_close"] = customer_close_scenario(api)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"Acceptance passed in {time.perf_counter() - started:.2f}s. Evidence: {args.output}")

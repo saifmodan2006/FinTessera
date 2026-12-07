@@ -4,7 +4,7 @@ Install the wheel and its pinned dependencies in an isolated Python 3.12 environ
 
 The default catalog is read-only. To opt in to preparation, have the database operator issue a dedicated accountant credential with fintessera member draft-api WORKSPACE USER, and set FINTESSERA_MCP_ALLOW_DRAFTS=1 in the server environment. This adds one tool that simulates the journal and saves a pending draft. A separate authorized approver uses the workspace to review and post it. There is no MCP posting path.
 
-The automated test verifies stdio initialization and tool invocation with the official Python SDK. Client-specific plugin installation and MCP Registry publication remain to be verified.
+The automated tests verify stdio and authenticated loopback Streamable HTTP with the official Python SDK. The public MCP Registry entry uses a separate synthetic demo container. [Registry installation](REGISTRY-DISTRIBUTION.md)
 
 ## Default tool catalog for v0.5.0
 
@@ -24,4 +24,4 @@ The development branch adds `get_invoice_aging` with an explicit reporting date 
 
 `reconcile_counterparty_statement` compares a supplied INR open-item statement against historical posted invoice balances under the same read-only scope. [Statement reconciliation](STATEMENT-RECONCILIATION.md)
 
-The 0.6.0 preview exposes these 21 reader tools over stdio and the optional local Streamable HTTP endpoint. The HTTP transport requires a managed reader credential and exposes only the read catalog. [HTTP setup](MCP-HTTP.md)
+The 0.7.0 preview adds `get_credit_balances` and `verify_accounting_migration`, for 23 reader tools over stdio and the optional local Streamable HTTP endpoint. The HTTP transport requires a managed reader credential and exposes only the read catalog. [Credit register](CREDIT-REGISTER.md) · [Migration verification](MIGRATION-VERIFIER.md) · [HTTP setup](MCP-HTTP.md)

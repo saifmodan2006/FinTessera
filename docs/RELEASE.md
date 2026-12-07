@@ -1,5 +1,11 @@
 # Release preparation
 
+## 0.7.0 developer preview
+
+The hosted candidate workflow verifies the Python wheel, SDK, portable skills, MCP startup, and native n8n tarball. It packages the exact source commit with checksums and synthetic financial, restart, security and browser evidence. FinTessera’s accounting controls and connector results are described in the implementation tracker. [Installation profiles](INSTALL.md) · [Scope and evidence](IMPLEMENTATION-STATUS.md)
+
+Before using real books, have a qualified accountant review the chart of accounts, accounting treatment for credits and recovery decisions, and any statutory requirements. The preview documents separate sandbox, fixture, and published-artifact evidence.
+
 ## 0.5.0 developer preview
 
 See [installation, test scope and publication requirements](RELIABILITY-0.5.md). The candidate workflow builds and uploads local-style artifacts for review.

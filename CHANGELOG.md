@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 developer preview
 
 - Added INR supplier and customer advances, invoice-linked credit notes, applications and refunds of unused advances with independent posting approval.
 - Added a dated credit register, control-account review, and read-only MCP access.
@@ -8,6 +8,8 @@
 - Added scheduled monthly close preparation with dated evidence, an exportable packet, and fingerprint checks before independent review.
 - Added a read-only migration verifier for normalized accounting exports, with CLI, API, SDK and MCP access.
 - Added XLSX invoice drafts and open-item statement comparison, with spreadsheet-safe CSV exports for aging, journal lines, and exceptions.
+- Added the native n8n node, pinned supplier statement integration, local document collection, and posting recovery evidence.
+- Added a populated ERPNext verification harness and fixture coverage for scoped sales, purchase and voucher readback.
 
 ## 0.6.0 developer preview
 

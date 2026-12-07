@@ -1,6 +1,6 @@
 # Implementation status
 
-## Unreleased accounting changes
+## 0.7.0 accounting workflows
 
 - The INR credit register supports supplier and customer advances, credit notes tied to original invoices, applications, and refunds of unused advances. Posting uses an independent approver and rejects stale or overlapping allocations. The dated read-only register is available in the workspace, REST API, and authenticated MCP. The deterministic credit-register check compares the available balances with ledger control accounts. [Credit register](CREDIT-REGISTER.md) · [Pull request](https://github.com/saifmodan2006/FinTessera/pull/26)
 - Hosted Linux ran `python -m pytest` with 104 passes and one skip. The deterministic ledger benchmark passed 70 of 70 cases. TypeScript typechecking, eight Chromium tests, and axe checks passed. Windows Application Control blocked SQLAlchemy's compiled extension when collecting the local Python suite. Clean packaged installations passed on Linux, macOS, and Windows. [Hosted acceptance](https://github.com/saifmodan2006/FinTessera/actions/runs/47761330422) · [Packaged installations](https://github.com/saifmodan2006/FinTessera/actions/runs/47761330405)
@@ -9,6 +9,8 @@
 - Self-hosted n8n 2.50.7 installed the packed community node and authenticated against the clean synthetic FinTessera API. Both examples ran. They verified payable aging, a 5,445,000-paise trial balance, exceptions and a supplier statement. [Native n8n acceptance](https://github.com/saifmodan2006/FinTessera/actions/runs/47762522898)
 - Standalone XLSX imports cover invoice drafts and open-item statements. CSV exports preserve integer minor units and escape formula-like text. The hosted Python suite passed 106 tests with one skip and Chromium passed the workspace checks. [Accounting workbooks](ACCOUNTING-WORKBOOKS.md) · [Hosted checks](https://github.com/saifmodan2006/FinTessera/actions/runs/47762810520)
 - The migration verifier compares normalized charts, journal lines, invoice and allocation relationships, periods and party balances, including connector-format invoices with explicit journal links. The hosted run exercised its CLI, authenticated API, read-only MCP call and composite GitHub Action. [Verification guide](MIGRATION-VERIFIER.md) · [Hosted evidence](https://github.com/saifmodan2006/FinTessera/actions/runs/47763411455)
+- The current n8n package runs the exact journal verification example and checks the original digest against the saved lines. The mobile close browser test verifies an accessible package and the downloaded JSON fingerprint. [n8n evidence](https://github.com/saifmodan2006/FinTessera/actions/runs/47765465545) · [Browser evidence](https://github.com/saifmodan2006/FinTessera/actions/runs/47764784137)
+- The pinned supplier statement reference preserves its MIT license and runs its supported comparison through a scoped FinTessera adapter. Local collection uses the tenant's content fingerprints to resume duplicate-safe intake. The populated ERPNext harness exercises the HTTP contract with fixtures. [External skills](EXTERNAL-SKILLS.md) · [Local collection](LOCAL-DOCUMENT-COLLECTION.md) · [ERPNext verification](INTEGRATIONS.md)
 
 ## 0.6.0 developer preview
 

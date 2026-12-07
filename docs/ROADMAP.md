@@ -1,6 +1,6 @@
 # FinTessera roadmap
 
-FinTessera v0.6.0 is the public developer preview. Current development adds approval-controlled INR credits, dated close preparation, grouped bank reconciliation, standalone workbook automation, and native self-hosted n8n integration. [Public downloads](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.6.0) · [Implementation evidence](IMPLEMENTATION-STATUS.md)
+The 0.7.0 developer preview adds approval-controlled INR credits, dated close preparation, grouped bank reconciliation, standalone workbook automation, and native self-hosted n8n integration. [Public downloads](https://github.com/saifmodan2006/FinTessera/releases) · [Implementation evidence](IMPLEMENTATION-STATUS.md)
 
 ## Next verification milestones
 
