@@ -1,0 +1,60 @@
+from concurrent.futures import ThreadPoolExecutor
+
+from tests.test_accounting import APPROVER, OTHER, PREP, READ, approve, client, execute, url
+from tests.test_subledger import settle
+
+
+def cash(client, label, amount):
+    result = client.post("/runs", headers=PREP, json={"reference": label, "proposal": {
+        "booked": "2026-07-22", "memo": label, "lines": [
+            {"account": "1000", "debit": amount}, {"account": "4000", "credit": amount},
+        ],
+    }})
+    assert result.status_code == 201, result.text
+    return settle(client, result.json())["id"]
+
+
+def test_bounded_many_to_many_match_release_and_reversal(client):
+    journals = [cash(client, "Batch cash A", 4000), cash(client, "Batch cash B", 6000)]
+    csv = (b"reference,booked,amount,memo\n"
+           b"BATCH-A,2026-07-22,30.00,First deposit\nBATCH-B,2026-07-23,70.00,Second deposit\n"
+           b"BATCH-NEAR,2026-07-22,40.02,Near match\n"
+           b"BATCH-LEGACY,2026-07-23,40.00,Standalone match\n")
+    assert client.post("/bank/import", headers={**PREP, "Content-Type": "text/csv"}, content=csv).status_code == 201
+    path = "/bank/reconciliation-proposals?reference=batch-a"
+    assert client.get(path, headers=OTHER).status_code == 404
+    assert client.get(path + "&tolerance_minor=101", headers=READ).status_code == 422
+    found = client.get(path, headers=READ)
+    assert found.status_code == 200, found.text
+    option = next(item for item in found.json()["proposals"] if len(item["cash_journals"]) == 2)
+    assert option["confirmable"] and option["residual_minor"] == 0
+    assert {row["reference"] for row in option["bank_rows"]} == {"batch-a", "batch-b"}
+    near = client.get("/bank/reconciliation-proposals?reference=batch-near&tolerance_minor=2", headers=READ).json()
+    assert any(row["residual_minor"] == 2 and not row["confirmable"] for row in near["proposals"])
+    match = "/bank/match-batches"
+    selection = {"bank_references": ["BATCH-A", "BATCH-B"], "journal_ids": journals}
+    assert client.post(match, headers=PREP, json=selection).status_code == 403
+    assert client.post(match, headers=APPROVER, json={
+        "bank_references": ["BATCH-NEAR"], "journal_ids": [journals[0]],
+    }).status_code == 409
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: client.post(match, headers=APPROVER, json=selection), range(2)))
+    assert sorted(response.status_code for response in results) == [201, 409]
+    batch = next(response.json() for response in results if response.status_code == 201)
+    batch_path = f"{match}/{batch['id']}"
+    assert client.get(batch_path, headers=OTHER).status_code == 404
+    assert client.get(batch_path, headers=READ).json() == batch
+    assert client.get(path, headers=READ).json()["proposals"] == []
+    assert client.post("/bank/batch-legacy/match", headers=APPROVER,
+                       json={"journal_id": journals[0]}).status_code == 409
+    graph = client.get(f"/journals/{journals[0]}/evidence-graph", headers=READ).json()
+    assert any(node["id"] == batch["id"] and node["kind"] == "bank_batch" for node in graph["nodes"])
+    reversal = client.post(f"/journals/{journals[0]}/reverse", headers=PREP, json={"booked": "2026-07-24"}).json()
+    token = approve(client, reversal).json()["token"]
+    assert execute(client, reversal, token).status_code == 409
+    reason = {"reason": "Incorrect bank transaction grouping"}
+    released = client.post(batch_path + "/release", headers=APPROVER, json=reason)
+    assert released.json() == {**batch, "status": "released"}
+    assert client.post(batch_path + "/release", headers=APPROVER, json=reason).status_code == 409
+    assert execute(client, reversal, token).status_code == 200
+    assert client.post(match, headers=APPROVER, json=selection).status_code == 409

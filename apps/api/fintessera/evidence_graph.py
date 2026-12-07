@@ -6,6 +6,7 @@ from sqlalchemy import and_, func, select
 
 from . import ledger
 from .bank_feed import GroupedMatch
+from .bank_reconciliation import JournalClaim, read_batch
 from .models import BankRow, Event, Journal, Line
 from .subledger import Allocation
 
@@ -37,6 +38,11 @@ def trace(db, tenant, journal_id):
     if reference:
         nodes.append({"id": "bank", "kind": "bank", "label": reference, "detail": {"reference": reference}})
         edges.append({"from": "bank", "to": journal_id, "relation": "reconciled_to"})
+    claim = db.get(JournalClaim, (tenant, journal_id))
+    if claim:
+        batch = read_batch(db, tenant, claim.batch_id)
+        nodes.append({"id": claim.batch_id, "kind": "bank_batch", "label": "Approved bank reconciliation", "detail": batch})
+        edges.append({"from": claim.batch_id, "to": journal_id, "relation": "reconciled_to"})
     link = db.get(Allocation, (tenant, run.id))
     if link:
         nodes.append({"id": link.invoice_run, "kind": "invoice", "label": "Allocated invoice",

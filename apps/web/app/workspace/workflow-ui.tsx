@@ -7,6 +7,7 @@ import { JournalLines, Resource, RunTable, Table } from "./workspace";
 import type { Api, Bank, Preview, Run, WorkspaceIdentity } from "./types";
 import { json, money } from "./types";
 import { DocumentQueue, ReviewExtract, type IntakeReview } from "./document-review";
+import { BankBatchReview } from "./bank-batch-review";
 
 const SAMPLE = {
   direction: "purchase", number: "INV-2026-281", party: "Marigold Packaging",
@@ -217,6 +218,8 @@ export function Reconciliation({ api, identity, version, refresh }: Inputs) {
             </div>)}
             {!selected?.suggestions.length && !selected?.groups.length && <p className="empty">{selected?.status === "Matched" ?
               "This transaction already has a linked journal." : "No exact cash journal match."}</p>}
+            {selected && <BankBatchReview key={selected.reference} row={selected} api={api}
+              approver={identity.role === "approver"} version={version} refresh={refresh} />}
           </section>
           <section className="panel"><div className="panel-heading"><h2>Details</h2></div>
             {selected && <dl className="details"><dt>Reference</dt><dd>{selected.reference}</dd><dt>Amount</dt><dd>{money(selected.amount)}</dd>

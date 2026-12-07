@@ -198,6 +198,39 @@ def credit_scenario(api):
             "control_check": check["result"], "evidence_graph": evidence}
 
 
+def reconciliation_scenario(api, compose):
+    journals = []
+    for label, amount in (("GOLD-BATCH-CASH-A", 4000), ("GOLD-BATCH-CASH-B", 6000)):
+        run = request(api, "/runs", token=PREP, status=201, payload={"reference": label, "proposal": {
+            "booked": "2026-07-25", "memo": label, "lines": [
+                {"account": "1000", "debit": amount}, {"account": "4000", "credit": amount},
+            ],
+        }})
+        path = f"/runs/{run['id']}"
+        approval = request(api, path + "/approve", token=APPROVER, payload={"digest": run["digest"]})
+        posted = request(api, path + "/execute", token=APPROVER, payload={"token": approval["token"]})
+        journals.append(posted["journal"]["id"])
+    csv = (b"reference,booked,amount,memo\n"
+           b"GOLD-BATCH-A,2026-07-25,30.00,Deposit A\nGOLD-BATCH-B,2026-07-26,70.00,Deposit B\n")
+    request(api, "/bank/import", token=PREP, content_type="text/csv", payload=csv, status=201)
+    path = "/bank/reconciliation-proposals?reference=gold-batch-a"
+    result = request(api, path, token=READER)
+    assert any(row["confirmable"] and {item["journal_id"] for item in row["cash_journals"]} == set(journals)
+               for row in result["proposals"])
+    selection = {"bank_references": ["gold-batch-a", "gold-batch-b"], "journal_ids": journals}
+    request(api, "/bank/match-batches", token=PREP, payload=selection, status=403)
+    batch = request(api, "/bank/match-batches", token=APPROVER, payload=selection, status=201)
+    request(api, "/bank/match-batches", token=APPROVER, payload=selection, status=409)
+    compose("restart", "api")
+    wait_ready(api)
+    batch_path = f"/bank/match-batches/{batch['id']}"
+    assert request(api, batch_path, token=READER) == batch
+    assert request(api, path, token=READER)["proposals"] == []
+    released = request(api, batch_path + "/release", token=APPROVER, payload={"reason": "Golden release check"})
+    assert released["status"] == "released" and released["evidence"] == batch["evidence"]
+    return {"evidence": batch["evidence"], "duplicate_rejected": True, "restart_verified": True, "released": True}
+
+
 def rehearse_database(compose):
     db = ("exec", "-T", "db")
     user = ("-U", "fintessera")
@@ -313,6 +346,7 @@ def main():
             result["browser"] = verify_browser(api, web)
         if args.expanded or args.preview:
             result["credit_register"] = credit_scenario(api)
+            result["bank_reconciliation"] = reconciliation_scenario(api, compose)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"Acceptance passed in {time.perf_counter() - started:.2f}s. Evidence: {args.output}")

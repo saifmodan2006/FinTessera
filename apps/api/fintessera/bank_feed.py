@@ -100,14 +100,23 @@ def import_ofx(db, actor, raw):
 
 
 def linked_journals(db, tenant, reference):
+    from .bank_reconciliation import BankClaim, JournalClaim
+
+    claim = db.get(BankClaim, (tenant, reference))
+    if claim:
+        return list(db.scalars(select(JournalClaim.journal_id).where(
+            JournalClaim.tenant == tenant, JournalClaim.batch_id == claim.batch_id).order_by(JournalClaim.journal_id)))
     return list(db.scalars(select(GroupedMatch.journal_id).where(
         GroupedMatch.tenant == tenant, GroupedMatch.reference == reference).order_by(GroupedMatch.journal_id)))
 
 
 def unused_cash(db, row, exact):
+    from .bank_reconciliation import JournalClaim
+
     amount = func.sum(Line.debit - Line.credit)
     legacy = select(BankRow.matched_journal).where(BankRow.tenant == row.tenant, BankRow.matched_journal.is_not(None))
     grouped = select(GroupedMatch.journal_id).where(GroupedMatch.tenant == row.tenant)
+    claimed = select(JournalClaim.journal_id).where(JournalClaim.tenant == row.tenant)
     low = max(date.min.toordinal(), row.booked.toordinal() - 3)
     high = min(date.max.toordinal(), row.booked.toordinal() + 3)
     appropriate = amount == row.amount if exact else (
@@ -116,7 +125,8 @@ def unused_cash(db, row, exact):
         select(Journal.id, Journal.booked, amount)
         .join(Line, and_(Line.tenant == Journal.tenant, Line.journal_id == Journal.id))
         .where(Journal.tenant == row.tenant, Line.account == "1000", Journal.id.not_in(legacy),
-               Journal.id.not_in(grouped), Journal.booked.between(date.fromordinal(low), date.fromordinal(high)))
+               Journal.id.not_in(grouped), Journal.id.not_in(claimed),
+               Journal.booked.between(date.fromordinal(low), date.fromordinal(high)))
         .group_by(Journal.id, Journal.booked).having(appropriate)
         .order_by(Journal.booked, Journal.id).limit(20 if exact else 40)).all()
 
