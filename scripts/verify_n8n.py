@@ -28,7 +28,7 @@ def execute(pack: Path, scratch: Path):
             "--volume", f"{fixtures}:/test:ro", "--volume", f"{pack}:/package.tgz:ro",
             "--env", "N8N_DIAGNOSTICS_ENABLED=false", "--env", "N8N_VERSION_NOTIFICATIONS_ENABLED=false",
             "--env", "N8N_COMMUNITY_PACKAGES_ENABLED=true", "--env", "N8N_UNVERIFIED_PACKAGES_ENABLED=true",
-            "--env", "N8N_LOG_LEVEL=error"]
+            "--env", "N8N_LOG_LEVEL=info"]
     subprocess.run([*base, "--entrypoint", "sh", "--workdir", "/home/node/.n8n/nodes", IMAGE,
                     "-ec", "npm install --omit=dev --ignore-scripts --no-fund --no-audit /package.tgz"], check=True)
     credentials = [{"id": CREDENTIAL, "name": CREDENTIAL, "type": "finTesseraApi",
@@ -47,8 +47,10 @@ def execute(pack: Path, scratch: Path):
         run = subprocess.run([*base, IMAGE, "execute", f"--id={workflow['id']}", "--rawOutput"],
                              text=True, stdout=subprocess.PIPE, check=True)
         # Environment warnings can precede the JSON emitted by the CLI.
-        start = run.stdout.find("\n{")
-        document, _ = json.JSONDecoder().raw_decode(run.stdout[start + 1:] if start != -1 else run.stdout.lstrip())
+        start = next((line for line, value in enumerate(run.stdout.splitlines()) if value.strip() == "{"), None)
+        if start is None:
+            raise AssertionError("n8n did not print a JSON execution result:\n" + run.stdout[-2000:])
+        document, _ = json.JSONDecoder().raw_decode("\n".join(run.stdout.splitlines()[start:]).lstrip())
         result = document["data"]["resultData"]["runData"]
         for name in result.keys() - {"Start"}:
             seen[name] = result[name][0]["data"]["main"][0][0]["json"]
