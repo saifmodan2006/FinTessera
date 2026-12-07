@@ -316,6 +316,14 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         return [{"id": row.id, "sha256": row.sha256, "media": row.media,
                  "created": row.created, "run_id": row.prepared_run} for row in rows]
 
+    @app.get("/documents/reviews/by-fingerprint")
+    def document_by_fingerprint(sha256: Annotated[str, Query(pattern=r"^[a-f0-9]{64}$")], db: Db, actor: Actor):
+        row = db.scalar(select(intake.DocumentReview).where(
+            intake.DocumentReview.tenant == actor.tenant, intake.DocumentReview.sha256 == sha256))
+        if row is None:
+            raise ledger.LedgerError("Document review not found", 404)
+        return {"id": row.id, "sha256": row.sha256}
+
     @app.get("/documents/reviews/{review_id}")
     def document_review(review_id: UUID, db: Db, actor: Actor):
         return intake.review_info(intake.get_review(db, actor.tenant, str(review_id)))
