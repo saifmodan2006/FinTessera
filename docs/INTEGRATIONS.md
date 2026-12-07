@@ -12,6 +12,10 @@ Run `fintessera erpnext-accounts` to list active posting accounts for the config
 
 The development adapter adds explicit `--offset` and `--limit` options to the accounts, sales invoices, and general ledger commands. For example, use `fintessera erpnext-accounts --offset 20 --limit 20` for the second page. Increment the offset by the page size and stop when the response is shorter than the requested limit. Export during a stable reporting window and reconcile external IDs, since records inserted or removed during an export can move between offset pages. HTTP 429 produces a rate-limit error for the operator and the connector leaves retry timing to the caller. Pagination has HTTP fixture coverage. [Frappe pagination](https://docs.frappe.io/framework/user/en/api/rest)
 
+### Populated synthetic company verification
+
+An authorized operator can run `fintessera erpnext-verify-synthetic expected.json --page-size 1` against an already provisioned disposable HTTPS environment. Use a fixture manifest with `company`, `minimum_accounts`, `invoices` (direction, external_id, total_minor, outstanding_minor) and `vouchers` (type, identifier, balanced_minor). Include supplier and customer invoices and at least one submitted voucher. The command uses the existing ERPNext read credentials, checks scoped pagination and exact readback, and reports counts and a manifest fingerprint. The populated scenarios are verified against HTTP fixtures. Provisioning of an authorized populated ERPNext sandbox remains open. [Tracking issue](https://github.com/saifmodan2006/FinTessera/issues/11)
+
 ## Local MCP
 
 Run fintessera mcp from a client that supports stdio. Provide an initialized FINTESSERA_DATABASE_URL and a read-only FINTESSERA_TOKEN through the client's environment. Use the absolute installed CLI path if the environment has no shared PATH. See [the configuration example](../examples/mcp.json).
