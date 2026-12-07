@@ -21,21 +21,31 @@ type Comparison = {
 
 export function StatementReview({ api }: { api: Api }) {
   const [report, setReport] = useState<Comparison>();
+  const [workbook, setWorkbook] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function compare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const file = new FormData(event.currentTarget).get("statement");
+    const fields = new FormData(event.currentTarget);
+    const file = fields.get("statement");
     if (!(file instanceof File) || !file.size) return;
     setReport(undefined);
     setError("");
-    if (file.size > 128 * 1024) {
-      setError("The statement must be 128 KiB or smaller.");
+    if (file.size > (workbook ? 2 * 1024 : 128) * 1024) {
+      setError(workbook ? "The statement workbook must be 2 MiB or smaller." : "The statement must be 128 KiB or smaller.");
       return;
     }
     setBusy(true);
     try {
+      if (workbook) {
+        const query = new URLSearchParams({party: String(fields.get("party")), direction: String(fields.get("direction")),
+          as_of: String(fields.get("as_of"))});
+        setReport(await api<Comparison>(`/invoices/reconcile-statement-workbook?${query}`, {
+          method: "POST", body: file, headers: {"Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+        }));
+        return;
+      }
       let statement: unknown;
       try { statement = JSON.parse(await file.text()); }
       catch { throw new Error("Choose a valid JSON statement."); }
@@ -51,8 +61,19 @@ export function StatementReview({ api }: { api: Api }) {
     <form className="upload-panel statement-upload" onSubmit={compare}>
       <h2 id="statement-review-title">Reconcile a statement</h2>
       <p>Upload a supplier or customer open-item statement in INR.</p>
-      <label>Statement JSON<input name="statement" type="file" accept=".json,application/json" required
-        disabled={busy} onChange={() => { setReport(undefined); setError(""); }} /></label>
+      <label>Statement file<input name="statement" type="file" accept=".json,.xlsx,application/json" required
+        disabled={busy} onChange={event => {
+          setWorkbook(event.target.files?.[0]?.name.toLowerCase().endsWith(".xlsx") ?? false);
+          setReport(undefined);
+          setError("");
+        }} /></label>
+      {workbook && <>
+        <label>Counterparty<input name="party" required maxLength={80} /></label>
+        <label>Statement date<input type="date" name="as_of" required /></label>
+        <label>Statement type<select name="direction">
+          <option value="purchase">Supplier</option><option value="sale">Customer</option>
+        </select></label>
+      </>}
       <div><button disabled={busy} className="button primary">{busy ? "Comparing…" : "Compare statement"}</button></div>
     </form>
     {error && <p role="alert" className="notice error">{error}</p>}

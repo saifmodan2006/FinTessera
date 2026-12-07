@@ -59,6 +59,29 @@ def prepare_invoice(db, actor, invoice, source_hash, review=None):
     return prepare(db, actor, source, invoice.as_proposal(), evidence)
 
 
+def invoice_workbook(db, actor, raw):
+    from .intake import run_worker
+    from .spreadsheet import INVOICE_WORKBOOK
+
+    require(actor, "preparer")
+    parsed = run_worker(raw, INVOICE_WORKBOOK)["accounting_rows"]
+    drafts = []
+    seen = set()
+    for entry in parsed:
+        try:
+            invoice = Invoice.model_validate(entry["fields"])
+            invoice.as_proposal()
+        except (ValidationError, ValueError):
+            raise LedgerError(f"Invalid invoice in workbook row {entry['row']}") from None
+        identity = (invoice.direction, invoice.party.casefold(), invoice.number.casefold())
+        if identity in seen:
+            raise LedgerError(f"Duplicate invoice in workbook row {entry['row']}", 409)
+        seen.add(identity)
+        drafts.append((invoice, entry["row"]))
+    source_hash = sha256(raw).hexdigest()
+    return [prepare_invoice(db, actor, invoice, source_hash, {"workbook_row": row}) for invoice, row in drafts]
+
+
 def import_csv(db, actor, raw):
     require(actor, "preparer")
     if len(raw) > MAX_DOCUMENT:

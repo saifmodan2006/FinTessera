@@ -8,20 +8,21 @@ from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import Field
+from pydantic import Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import (
     access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
-    posting_recovery, scheduler, statements, subledger, workflows,
+    scheduler, statements, subledger, workbook_reports, workflows,
 )
 from .connectors import capabilities
 from .db import database, migrate
 from .demo import seed
-from .documents import MAX_DOCUMENT, bank_rows, import_csv, import_xlsx, invoice_draft, match
+from .documents import MAX_DOCUMENT, bank_rows, import_csv, import_xlsx, invoice_draft, invoice_workbook, match
 from .models import Event, Identity, Journal, Run, Workspace
-from .spreadsheet import MEDIA as WORKBOOK_MEDIA
+from .posting_recovery import assess as assess_posting
+from .spreadsheet import MEDIA as WORKBOOK_MEDIA, STATEMENT_WORKBOOK
 from .schemas import Draft, Input, Invoice, PostingDate, Proposal, Reference
 
 
@@ -90,7 +91,8 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
 
     @app.middleware("http")
     async def protect_responses(request, call_next):
-        limit = intake.MAX_UPLOAD if request.url.path == "/documents/reviews" else MAX_DOCUMENT
+        large_files = ("/documents/reviews", "/documents/invoice-workbook", "/invoices/reconcile-statement-workbook")
+        limit = intake.MAX_UPLOAD if request.url.path in large_files else MAX_DOCUMENT
         length = request.headers.get("content-length")
         if length is not None and (not length.isascii() or not length.isdigit()
                                    or len(length) > 8 or int(length) > limit):
@@ -139,6 +141,20 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def report_evidence(db: Db, actor: Actor, through: date | None = None):
         return evidence_graph.report_sources(db, actor.tenant, through)
 
+    @app.get("/reports/aging.csv")
+    def aging_csv(db: Db, actor: Actor, direction: subledger.InvoiceDirection, as_of: date):
+        return workbook_reports.aging(db, actor.tenant, direction, as_of)
+
+    @app.get("/reports/journals.csv")
+    def journals_csv(db: Db, actor: Actor, start: date, end: date):
+        if start > end:
+            raise ledger.LedgerError("Select an end date on or after the start date")
+        return workbook_reports.journals(db, actor.tenant, start, end)
+
+    @app.get("/reports/exceptions.csv")
+    def exceptions_csv(db: Db, actor: Actor):
+        return workbook_reports.exception_report(db, actor.tenant)
+
     @app.get("/overview")
     def overview(db: Db, actor: Actor):
         totals = ledger.report(db, actor.tenant)
@@ -172,7 +188,7 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
 
     @app.get("/runs/{run_id}/recovery")
     def recover_run(run_id: UUID, db: Db, actor: Actor):
-        return posting_recovery.assess(db, actor.tenant, str(run_id))
+        return assess_posting(db, actor.tenant, str(run_id))
 
     @app.post("/runs/{run_id}/approve")
     def approve(run_id: UUID, data: Preview, db: Db, actor: Actor):
@@ -272,6 +288,27 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
 
     async def document_body(request: Request):
         return await read_file(request, intake.MAX_UPLOAD)
+
+    @app.post("/invoices/reconcile-statement-workbook")
+    def reconcile_statement_workbook(data: Annotated[tuple, Depends(document_body)], db: Db, actor: Actor,
+                                     direction: subledger.InvoiceDirection, party: Reference, as_of: date):
+        content, media = data
+        if media != WORKBOOK_MEDIA:
+            raise ledger.LedgerError("Use an XLSX statement workbook", 415)
+        parsed = intake.run_worker(content, STATEMENT_WORKBOOK)["accounting_rows"]
+        try:
+            statement = statements.Statement(direction=direction, party=party, as_of=as_of, currency="INR",
+                                             lines=[entry["fields"] for entry in parsed])
+        except ValidationError as exc:
+            raise ledger.LedgerError("Provide unique invoice references and exact INR paise in the statement workbook") from exc
+        return statements.reconcile(db, actor.tenant, statement)
+
+    @app.post("/documents/invoice-workbook", status_code=201)
+    def upload_invoice_workbook(data: Annotated[tuple, Depends(document_body)], db: Db, actor: Actor):
+        content, media = data
+        if media != WORKBOOK_MEDIA:
+            raise ledger.LedgerError("Use an XLSX invoice workbook", 415)
+        return [run_info(run) for run in invoice_workbook(db, actor, content)]
 
     @app.post("/documents/reviews", status_code=201)
     def extract_document(actor: Actor, db: Db, data: Annotated[tuple, Depends(document_body)]):
