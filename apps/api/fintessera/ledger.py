@@ -196,6 +196,10 @@ def execute(db, actor, run_id, token):
     validate_posting(db, run, proposal)
     from .credits import validate_posting as validate_credit
     validate_credit(db, run, proposal)
+    if run.reversal_of:
+        from .bank_reconciliation import JournalClaim
+        if db.get(JournalClaim, (actor.tenant, run.reversal_of)):
+            raise LedgerError("Release the bank reconciliation before reversing this journal", 409)
     journal = Journal(tenant=actor.tenant, id=str(uuid4()), run_id=run.id, source=run.source,
                       booked=proposal.booked, memo=proposal.memo,
                       currency=proposal.currency, reversal_of=run.reversal_of)

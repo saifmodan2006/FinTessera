@@ -12,6 +12,7 @@ export type Totals = { accounts: Account[]; asset: number; liability: number; eq
 export type Overview = { cash: number; receivables: number; payables: number; revenue: number;
   expenses: number; pending: number; unmatched: number };
 export type Bank = { reference: string; booked: string; amount: number; memo: string; status: string;
+  batch_id?: string | null;
   suggestions: { journal_id: string; booked: string; reason: string }[]; journal_id: string | null; group_journal_ids: string[]; groups: {journal_ids: string[]; reason: string; amount: number}[] };
 export type Event = { action: string; actor: string; subject: string; occurred: number; detail: Record<string, unknown> };
 export type Preview = { changes: Record<string, number>; profit_change: number; debits: number; credits: number; accounts: {code: string; before: number; change: number; after: number}[] };

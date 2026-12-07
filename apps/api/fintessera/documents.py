@@ -124,8 +124,12 @@ def candidates(db, row):
 
 
 def bank_rows(db, tenant):
+    from .bank_reconciliation import BankClaim
+
     rows = db.scalars(select(BankRow).where(BankRow.tenant == tenant)
                       .order_by(BankRow.booked.desc(), BankRow.reference).limit(100)).all()
+    batches = dict(db.execute(select(BankClaim.reference, BankClaim.batch_id).where(
+        BankClaim.tenant == tenant, BankClaim.reference.in_([row.reference for row in rows]))).all())
     results = []
     for row in rows:
         links = linked_journals(db, tenant, row.reference)
@@ -135,7 +139,8 @@ def bank_rows(db, tenant):
         status = "Matched" if matched else ("Review" if suggestions or groups else "Unmatched")
         results.append({"reference": row.reference, "booked": row.booked.isoformat(), "amount": row.amount,
                         "memo": row.memo, "status": status, "suggestions": suggestions,
-                        "journal_id": row.matched_journal, "group_journal_ids": links, "groups": groups})
+                        "journal_id": row.matched_journal, "group_journal_ids": links, "groups": groups,
+                        "batch_id": batches.get(row.reference)})
     return results
 
 

@@ -1,0 +1,197 @@
+"""Bounded exact reconciliation with explicit, reversible approver claims."""
+
+from collections import defaultdict
+from datetime import date
+from heapq import nsmallest
+from itertools import combinations
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from pydantic import Field
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, JSON, String, and_, func, select
+from sqlalchemy.orm import Mapped, mapped_column
+
+from . import bank_feed, ledger
+from .models import BankRow, Base, Line
+from .schemas import Input, Reference
+from .subledger import active_journals
+
+GROUP_LIMIT = 3
+ROW_LIMIT = 20
+DATE_WINDOW = 3
+RESULT_LIMIT = 20
+
+
+class MatchBatch(Base):
+    __tablename__ = "bank_match_batches"
+    tenant: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), primary_key=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    evidence: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(12))
+
+
+class BankClaim(Base):
+    __tablename__ = "bank_match_bank_claims"
+    tenant: Mapped[str] = mapped_column(String(40), primary_key=True)
+    reference: Mapped[str] = mapped_column(String(80), primary_key=True)
+    batch_id: Mapped[str] = mapped_column(String(36), index=True)
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant", "reference"], ["bank_rows.tenant", "bank_rows.reference"]),
+        ForeignKeyConstraint(["tenant", "batch_id"], ["bank_match_batches.tenant", "bank_match_batches.id"]),
+    )
+
+
+class JournalClaim(Base):
+    __tablename__ = "bank_match_journal_claims"
+    tenant: Mapped[str] = mapped_column(String(40), primary_key=True)
+    journal_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    batch_id: Mapped[str] = mapped_column(String(36), index=True)
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant", "journal_id"], ["journals.tenant", "journals.id"]),
+        ForeignKeyConstraint(["tenant", "batch_id"], ["bank_match_batches.tenant", "bank_match_batches.id"]),
+    )
+
+
+class MatchSelection(Input):
+    bank_references: Annotated[list[Reference], Field(min_length=1, max_length=GROUP_LIMIT)]
+    journal_ids: Annotated[list[UUID], Field(min_length=1, max_length=GROUP_LIMIT)]
+
+
+class ReleaseMatch(Input):
+    reason: Reference
+
+
+def available_bank(tenant):
+    legacy_groups = select(bank_feed.GroupedMatch.reference).where(bank_feed.GroupedMatch.tenant == tenant)
+    claimed = select(BankClaim.reference).where(BankClaim.tenant == tenant)
+    return select(BankRow).where(
+        BankRow.tenant == tenant, BankRow.matched_journal.is_(None),
+        BankRow.reference.not_in(legacy_groups), BankRow.reference.not_in(claimed))
+
+
+def available_cash(tenant):
+    active = active_journals(tenant, date.max)
+    legacy = select(BankRow.matched_journal).where(BankRow.tenant == tenant, BankRow.matched_journal.is_not(None))
+    grouped = select(bank_feed.GroupedMatch.journal_id).where(bank_feed.GroupedMatch.tenant == tenant)
+    claimed = select(JournalClaim.journal_id).where(JournalClaim.tenant == tenant)
+    cash = func.sum(Line.debit - Line.credit)
+    return (select(active.c.id, active.c.booked, cash.label("amount"))
+            .join(Line, and_(Line.tenant == tenant, Line.journal_id == active.c.id))
+            .where(Line.account == "1000", active.c.id.not_in(legacy), active.c.id.not_in(grouped),
+                   active.c.id.not_in(claimed))
+            .group_by(active.c.id, active.c.booked)).subquery()
+
+
+def proposal(rows, journals):
+    banks = [{"reference": row.reference, "booked": row.booked.isoformat(), "amount_minor": row.amount,
+              "memo": row.memo} for row in sorted(rows, key=lambda row: row.reference)]
+    cash = [{"journal_id": identifier, "booked": booked.isoformat(), "amount_minor": int(amount)}
+            for identifier, booked, amount in sorted(journals)]
+    residual = sum(row["amount_minor"] for row in banks) - sum(row["amount_minor"] for row in cash)
+    days = [row.booked for row in rows] + [booked for _, booked, _ in journals]
+    span = (max(days) - min(days)).days
+    return {"bank_rows": banks, "cash_journals": cash, "currency": "INR", "residual_minor": residual,
+            "date_span_days": span, "confirmable": residual == 0,
+            "reason": "Equal signed cash and bank totals" if residual == 0 else "Signed totals differ within the requested tolerance"}
+
+
+def strictly_within_window(rows, journals):
+    booked = [row.booked for row in rows] + [day for _, day, _ in journals]
+    return (max(booked) - min(booked)).days <= DATE_WINDOW
+
+
+def proposals(db, tenant, reference, tolerance):
+    anchor = db.get(BankRow, (tenant, reference.casefold()))
+    if anchor is None:
+        raise ledger.LedgerError("Bank record not found", 404)
+    available = available_bank(tenant)
+    if db.scalar(available.where(BankRow.reference == anchor.reference)) is None:
+        return {"proposals": [], "truncated": False}
+    low = date.fromordinal(max(date.min.toordinal(), anchor.booked.toordinal() - DATE_WINDOW))
+    high = date.fromordinal(min(date.max.toordinal(), anchor.booked.toordinal() + DATE_WINDOW))
+    cash = available_cash(tenant)
+    positive = anchor.amount > 0
+    bank_candidates = list(db.scalars(available.where(
+        BankRow.reference != anchor.reference, BankRow.booked.between(low, high),
+        BankRow.amount > 0 if positive else BankRow.amount < 0)
+        .order_by(BankRow.booked, BankRow.reference).limit(ROW_LIMIT + 1)))
+    cash_candidates = db.execute(select(cash).where(cash.c.booked.between(low, high),
+                                 cash.c.amount > 0 if positive else cash.c.amount < 0)
+                                 .order_by(cash.c.booked, cash.c.id).limit(ROW_LIMIT + 1)).all()
+    by_total = defaultdict(list)
+    for size in range(1, GROUP_LIMIT + 1):
+        for group in combinations(cash_candidates[:ROW_LIMIT], size):
+            by_total[sum(int(item[2]) for item in group)].append(group)
+    ties = defaultdict(int)
+
+    def candidates():
+        for size in range(GROUP_LIMIT):
+            for extras in combinations(bank_candidates[:ROW_LIMIT], size):
+                rows = (anchor, *extras)
+                total = sum(row.amount for row in rows)
+                for delta in range(-tolerance, tolerance + 1):
+                    for group in by_total.get(total + delta, ()):
+                        dates = [row.booked for row in rows] + [day for _, day, _ in group]
+                        span = (max(dates) - min(dates)).days
+                        if span <= DATE_WINDOW:
+                            score = (abs(delta), span, len(rows) + len(group))
+                            ties[score] += 1
+                            yield score, rows, group
+
+    scored = nsmallest(RESULT_LIMIT + 1, candidates(), key=lambda match: match[0])
+    return {"proposals": [proposal(rows, group) | {"ambiguous": ties[score] > 1}
+                          for score, rows, group in scored[:RESULT_LIMIT]],
+            "truncated": len(scored) > RESULT_LIMIT or max(len(bank_candidates), len(cash_candidates)) > ROW_LIMIT}
+
+
+def confirm(db, actor, selection):
+    ledger.require(actor, "approver")
+    revision = ledger.lock_workspace(db, actor.tenant)
+    references = {value.casefold() for value in selection.bank_references}
+    journal_ids = {str(value) for value in selection.journal_ids}
+    if len(references) != len(selection.bank_references) or len(journal_ids) != len(selection.journal_ids):
+        raise ledger.LedgerError("Select distinct bank records and journals")
+    rows = list(db.scalars(available_bank(actor.tenant).where(BankRow.reference.in_(references))))
+    cash = available_cash(actor.tenant)
+    journals = db.execute(select(cash).where(cash.c.id.in_(journal_ids))).all()
+    if len(rows) != len(references) or len(journals) != len(journal_ids):
+        raise ledger.LedgerError("The selected bank records or journals are unavailable", 409)
+    amounts = [row.amount for row in rows] + [amount for _, _, amount in journals]
+    if not (all(amount > 0 for amount in amounts) or all(amount < 0 for amount in amounts)):
+        raise ledger.LedgerError("All amounts in a reconciliation must have the same direction", 409)
+    evidence = proposal(rows, journals)
+    if not evidence["confirmable"] or not strictly_within_window(rows, journals):
+        raise ledger.LedgerError("Selected bank and cash totals must balance within three calendar days", 409)
+    batch = MatchBatch(tenant=actor.tenant, id=str(uuid4()), status="matched", evidence=evidence)
+    db.add(batch)
+    db.flush()
+    db.add_all(BankClaim(tenant=actor.tenant, reference=ref, batch_id=batch.id) for ref in sorted(references))
+    db.add_all(JournalClaim(tenant=actor.tenant, journal_id=jid, batch_id=batch.id) for jid in sorted(journal_ids))
+    ledger.audit(db, actor, revision, "bank_batch_matched", batch.id, evidence=evidence)
+    return {"id": batch.id, "status": batch.status, "evidence": batch.evidence}
+
+
+def require_batch(db, tenant, identifier):
+    batch = db.get(MatchBatch, (tenant, identifier))
+    if batch is None:
+        raise ledger.LedgerError("Reconciliation batch not found", 404)
+    return batch
+
+
+def read_batch(db, tenant, identifier):
+    batch = require_batch(db, tenant, identifier)
+    return {"id": batch.id, "status": batch.status, "evidence": batch.evidence}
+
+
+def release(db, actor, identifier, reason):
+    ledger.require(actor, "approver")
+    revision = ledger.lock_workspace(db, actor.tenant)
+    batch = require_batch(db, actor.tenant, identifier)
+    if batch.status != "matched":
+        raise ledger.LedgerError("Reconciliation batch has already been released", 409)
+    for claim in (BankClaim, JournalClaim):
+        for row in db.scalars(select(claim).where(claim.tenant == actor.tenant, claim.batch_id == batch.id)):
+            db.delete(row)
+    batch.status = "released"
+    ledger.audit(db, actor, revision, "bank_batch_released", batch.id, reason=reason)
+    return {"id": batch.id, "status": batch.status, "evidence": batch.evidence}

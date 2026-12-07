@@ -4,7 +4,7 @@ import os
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -13,14 +13,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import (
-    access, agents, assistant, bank_feed, credits, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
+    access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
     scheduler, statements, subledger, workflows,
 )
 from .connectors import capabilities
 from .db import database, migrate
 from .demo import seed
 from .documents import MAX_DOCUMENT, bank_rows, import_csv, import_xlsx, invoice_draft, match
-from .models import BankRow, Event, Identity, Journal, Run, Workspace
+from .models import Event, Identity, Journal, Run, Workspace
 from .spreadsheet import MEDIA as WORKBOOK_MEDIA
 from .schemas import Draft, Input, Invoice, PostingDate, Proposal, Reference
 
@@ -145,10 +145,7 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         balances = {account["code"]: account["balance"] for account in totals["accounts"]}
         pending = db.scalar(select(func.count()).select_from(Run).where(
             Run.tenant == actor.tenant, Run.status.in_(("pending", "approved"))))
-        unmatched = db.scalar(select(func.count()).select_from(BankRow).where(
-            BankRow.tenant == actor.tenant, BankRow.matched_journal.is_(None),
-            ~select(bank_feed.GroupedMatch.journal_id).where(bank_feed.GroupedMatch.tenant == actor.tenant,
-                  bank_feed.GroupedMatch.reference == BankRow.reference).exists()))
+        unmatched = db.scalar(select(func.count()).select_from(bank_reconciliation.available_bank(actor.tenant).subquery()))
         return {"cash": balances.get("1000", 0), "receivables": balances.get("1100", 0),
                 "payables": balances.get("2000", 0), "revenue": totals["revenue"],
                 "expenses": totals["expense"], "pending": pending, "unmatched": unmatched}
@@ -317,6 +314,23 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     @app.get("/bank")
     def bank(db: Db, actor: Actor):
         return bank_rows(db, actor.tenant)
+
+    @app.get("/bank/reconciliation-proposals")
+    def reconciliation_proposals(reference: Reference, db: Db, actor: Actor,
+                                 tolerance_minor: Annotated[int, Query(ge=0, le=100)] = 0):
+        return bank_reconciliation.proposals(db, actor.tenant, reference, tolerance_minor)
+
+    @app.post("/bank/match-batches", status_code=201)
+    def confirm_bank_batch(data: bank_reconciliation.MatchSelection, db: Db, actor: Actor):
+        return bank_reconciliation.confirm(db, actor, data)
+
+    @app.get("/bank/match-batches/{identifier}")
+    def read_bank_batch(identifier: UUID, db: Db, actor: Actor):
+        return bank_reconciliation.read_batch(db, actor.tenant, str(identifier))
+
+    @app.post("/bank/match-batches/{identifier}/release")
+    def release_bank_batch(identifier: UUID, data: bank_reconciliation.ReleaseMatch, db: Db, actor: Actor):
+        return bank_reconciliation.release(db, actor, str(identifier), data.reason)
 
     @app.post("/bank/{reference}/match")
     def match_bank(reference: Reference, data: Match, db: Db, actor: Actor):
