@@ -380,6 +380,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def match_group(reference: Reference, data: bank_feed.GroupSelection, db: Db, actor: Actor):
         return bank_feed.confirm_group(db, actor, reference, data)
 
+    @app.post("/bank/release-match")
+    def release_bank_match(reference: Reference, data: bank_reconciliation.ReleaseMatch, db: Db, actor: Actor):
+        return bank_feed.release_legacy(db, actor, reference, data.reason)
+
     @app.post("/gst/compare")
     def gst_compare(data: gst.Reconciliation, actor: Actor):
         return gst.compare(data)

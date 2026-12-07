@@ -6,6 +6,8 @@ An approver can confirm a proposal with equal totals after checking the source r
 
 The deterministic search considers up to 20 neighboring statement records and 20 eligible cash journals. It ranks by absolute residual, date span, and group size. Ties require manual review. The response indicates when candidate or result limits truncate the search.
 
+An approver can also release an older exact match or two-journal match through the selected bank transaction. Once a cash journal is reversed, it is excluded from new suggestions across all matching routes.
+
 | Operation | Authenticated API |
 | --- | --- |
 | Propose matches | `GET /bank/reconciliation-proposals?reference=example&tolerance_minor=0` |

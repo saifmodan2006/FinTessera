@@ -53,22 +53,28 @@ export function BankBatchReview({ row, api, approver, version, refresh }: {
     setTolerance(Number(new FormData(event.currentTarget).get("tolerance")));
   }
 
+  function releaseForm(path: string) {
+    return <form className="upload-panel" onSubmit={event => {
+      event.preventDefault();
+      void update(path, { reason: releaseReason }, "Reconciliation released.");
+    }}>
+      <label>Release reason<input required maxLength={80} value={releaseReason}
+        onChange={event => setReleaseReason(event.target.value)} /></label>
+      <button className="button" disabled={busy}>Release match</button>
+    </form>;
+  }
+
   return <>
     {error && <p className="notice error" role="alert">{error}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
     {row.batch_id && <Resource<{ evidence: Match }> api={api} version={version} path={`/bank/match-batches/${row.batch_id}`}>
       {batch => <details><summary>View confirmed reconciliation</summary>
         <MatchEvidence match={batch.evidence} />
-        {approver && <form className="upload-panel" onSubmit={event => {
-          event.preventDefault();
-          void update(`/bank/match-batches/${row.batch_id}/release`, { reason: releaseReason }, "Reconciliation released.");
-        }}>
-          <label>Release reason<input required maxLength={80} value={releaseReason}
-            onChange={event => setReleaseReason(event.target.value)} /></label>
-          <button className="button" disabled={busy}>Release match</button>
-        </form>}
+        {approver && releaseForm(`/bank/match-batches/${row.batch_id}/release`)}
       </details>}
     </Resource>}
+    {approver && row.status === "Matched" && !row.batch_id &&
+      releaseForm(`/bank/release-match?${new URLSearchParams({ reference: row.reference })}`)}
     {row.status !== "Matched" && <>
       <form className="toolstrip" onSubmit={search}>
         <label>Amount tolerance in paise<input name="tolerance" type="number" min={0} max={100} defaultValue={0} required /></label>
