@@ -32,6 +32,17 @@ class ExternalCompany(Input):
     default_currency: str
 
 
+class ExternalOpenInvoice(Input):
+    external_id: str
+    source_company: str
+    booked: date
+    direction: Literal["purchase", "sale"]
+    currency: Literal["INR"]
+    party: str
+    total_minor: int = Field(ge=0, le=LIMIT)
+    outstanding_minor: int = Field(ge=-LIMIT, le=LIMIT)
+
+
 class ExternalAccount(Input):
     external_id: str
     source_company: str
@@ -60,7 +71,8 @@ def capabilities():
          "verification": "fixture tested"},
         {"id": "tallyprime-xml", "capabilities": ["local_ledger_master_export_read"],
          "verification": "XML export contract fixtures only"},
-        {"id": "erpnext", "capabilities": ["company_discovery", "account_discovery", "submitted_sales_invoice_read", "active_general_ledger_read"],
+        {"id": "erpnext", "capabilities": ["company_discovery", "account_discovery", "submitted_sales_invoice_read",
+                                            "submitted_purchase_invoice_read", "invoice_balance_read", "active_general_ledger_read"],
          "verification": "HTTP contract fixtures only"},
     ]
 
@@ -109,6 +121,25 @@ class ERPNext:
             total_tax_minor=minor(row["total_taxes_and_charges"]), customer=row["customer"]),
             offset=offset, limit=limit)
 
+    def open_invoice_records(self, direction, *, offset=0, limit=100, external_id=None):
+        if direction not in ("purchase", "sale"):
+            raise LedgerError("Choose purchase or sale invoices")
+        resource, party = ("Purchase%20Invoice", "supplier") if direction == "purchase" else ("Sales%20Invoice", "customer")
+        fields = ["name", "company", "posting_date", "currency", "grand_total", "outstanding_amount",
+                  party, "is_return", "docstatus"]
+        filters = [["company", "=", self.company], ["docstatus", "=", 1], ["is_return", "=", 0], ["currency", "=", "INR"]]
+        if external_id is not None:
+            filters.append(["name", "=", external_id])
+
+        def normalize(row):
+            if type(row["docstatus"]) is not int or row["docstatus"] != 1 or type(row["is_return"]) is not int or row["is_return"] != 0:
+                raise ValueError("Expected a submitted, non-return invoice")
+            return ExternalOpenInvoice(external_id=row["name"], source_company=self.company_scope(row["company"]),
+                                       booked=row["posting_date"], direction=direction, currency=row["currency"], party=row[party],
+                                       total_minor=minor(row["grand_total"]), outstanding_minor=minor(row["outstanding_amount"], signed=True))
+
+        return self.read(resource, fields, filters, "posting_date desc, name asc", normalize, offset=offset, limit=limit)
+
     def companies(self):
         return self.read("Company", ["name", "default_currency"], [["name", "=", self.company]], "name asc",
                          lambda row: ExternalCompany(name=self.company_scope(row["name"]),
@@ -123,14 +154,20 @@ class ERPNext:
                              category="revenue" if row["root_type"] == "Income" else row["root_type"].lower()),
                          offset=offset, limit=limit)
 
-    def general_ledger(self, *, offset=0, limit=100):
+    def general_ledger(self, *, offset=0, limit=100, voucher_type=None, voucher_no=None):
         companies = self.companies()
         if len(companies) != 1 or companies[0].default_currency != "INR":
             raise LedgerError("The configured INR company is unavailable to this credential", 409)
-        return self.read("GL%20Entry", ["name", "company", "posting_date", "account", "voucher_type",
+        filters = [["company", "=", self.company], ["is_cancelled", "=", 0]]
+        if voucher_type and voucher_no:
+            filters += [["voucher_type", "=", voucher_type], ["voucher_no", "=", voucher_no]]
+        result = self.read("GL%20Entry", ["name", "company", "posting_date", "account", "voucher_type",
                                         "voucher_no", "debit", "credit", "is_cancelled"],
-                         [["company", "=", self.company], ["is_cancelled", "=", 0]],
+                         filters,
                          "posting_date desc, name asc", self.ledger_row, offset=offset, limit=limit)
+        if voucher_type and voucher_no and any(row.voucher_type != voucher_type or row.voucher_no != voucher_no for row in result):
+            raise LedgerError("ERPNext returned entries outside the requested voucher", 502)
+        return result
 
     def ledger_row(self, row):
         if type(row["is_cancelled"]) is not int or row["is_cancelled"] != 0:
@@ -197,11 +234,11 @@ class ERPNext:
                     raise
 
 
-def minor(value):
+def minor(value, *, signed=False):
     if isinstance(value, bool) or not isinstance(value, (str, int, Decimal)):
         raise ValueError
     amount = Decimal(value) * 100
-    if not amount.is_finite() or not 0 <= amount <= LIMIT or amount != amount.to_integral_value():
+    if not amount.is_finite() or not (-LIMIT if signed else 0) <= amount <= LIMIT or amount != amount.to_integral_value():
         raise ValueError
     return int(amount)
 

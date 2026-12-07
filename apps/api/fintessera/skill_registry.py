@@ -14,6 +14,7 @@ NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 PROCEDURES = {
     "advance-credit-review": ("ledger:read", "get_credit_balances"),
+    "migration-verification": ("ledger:read", "verify_accounting_migration"),
     "bank-workbook-import": ("preparer", "bank workbook import"),
     "foreign-invoice-quote": ("ledger:read", "quote_foreign_amount"),
     "foreign-settlement": ("preparer", "foreign settlement review and preparation"),
