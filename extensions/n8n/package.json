@@ -1,0 +1,31 @@
+{
+  "name": "n8n-nodes-fintessera",
+  "version": "0.1.0",
+  "description": "FinTessera accounting and evidence operations for self-hosted n8n",
+  "license": "MIT",
+  "keywords": ["n8n-community-node-package", "accounting", "fintessera"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/saifmodan2006/FinTessera.git",
+    "directory": "extensions/n8n"
+  },
+  "files": ["dist", "examples"],
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "build": "n8n-node build",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "1.4.3",
+    "@types/node": "22.19.13",
+    "n8n-workflow": "2.50.6",
+    "typescript": "5.9.3"
+  },
+  "peerDependencies": {"n8n-workflow": "~2.50.6"},
+  "peerDependenciesMeta": {"n8n-workflow": {"optional": true}},
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": ["dist/credentials/FinTesseraApi.credentials.js"],
+    "nodes": ["dist/nodes/FinTessera/FinTessera.node.js"]
+  }
+}
