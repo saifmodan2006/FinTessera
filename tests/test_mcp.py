@@ -7,6 +7,7 @@ from mcp.client.stdio import stdio_client
 from fastapi.testclient import TestClient
 
 from fintessera.api import create_app
+from tests.test_migration_verify import sample as migration_sample
 from tests.test_procurement import purchase_example
 
 
@@ -25,7 +26,7 @@ def test_mcp_stdio_discovery_and_execution(tmp_path):
                 init = await session.initialize()
                 assert init.serverInfo.name == "FinTessera"
                 tools = (await session.list_tools()).tools
-                assert len(tools) == 22
+                assert len(tools) == 23
                 assert {"list_posted_invoices", "list_exceptions", "get_evidence_graph"} <= {tool.name for tool in tools}
                 assert not (await session.call_tool("list_exceptions", {})).isError
                 assert all(tool.annotations.readOnlyHint for tool in tools)
@@ -49,6 +50,10 @@ def test_mcp_stdio_discovery_and_execution(tmp_path):
                 connector = await session.call_tool("inspect_connector", {"connector": "erpnext"})
                 assert connector.structuredContent["verification"] == "HTTP contract fixtures only"
                 assert not (await session.call_tool("get_report_evidence", {})).isError
+                migration = await session.call_tool("verify_accounting_migration", {"comparison": {
+                    "source": migration_sample(), "target": migration_sample(),
+                }})
+                assert not migration.isError and migration.structuredContent["status"] == "matched"
                 audited = await session.call_tool("run_accounting_check", {"name": "audit"})
                 assert audited.structuredContent["result"]["balanced"] is True
                 result = await session.call_tool("get_trial_balance", {})

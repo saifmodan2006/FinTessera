@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
-    scheduler, statements, subledger, workflows,
+    migration_verify, scheduler, statements, subledger, workflows,
 )
 from .connectors import capabilities
 from .db import database, migrate
@@ -138,6 +138,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     @app.get("/reports/evidence")
     def report_evidence(db: Db, actor: Actor, through: date | None = None):
         return evidence_graph.report_sources(db, actor.tenant, through)
+
+    @app.post("/migration/verify")
+    def verify_migration(data: migration_verify.Comparison, actor: Actor):
+        return migration_verify.compare(data)
 
     @app.get("/overview")
     def overview(db: Db, actor: Actor):

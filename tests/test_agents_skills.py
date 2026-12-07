@@ -22,7 +22,8 @@ def test_portable_skill_manifest():
                      "invoice-document-review", "payment-allocation", "grouped-bank-review", "month-end-review",
                      "foreign-invoice-quote", "scheduled-workflow-review", "bank-workbook-import", "mcp-journal-draft",
                      "duplicate-detection", "report-evidence", "foreign-settlement",
-                     "accounts-payable-review", "accounts-receivable-review", "advance-credit-review"}
+                     "accounts-payable-review", "accounts-receivable-review", "advance-credit-review",
+                     "migration-verification"}
     for name in names:
         assert (root / name / "examples" / "example.md").is_file()
         assert (root / name / "tests" / "cases.md").is_file()

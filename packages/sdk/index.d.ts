@@ -13,6 +13,29 @@ export type ReportEvidence = {
     credit_minor: number; trace_path: string }[];
 };
 export type ConnectorCapability = { id: string; capabilities: string[]; verification: string };
+export type MigrationCurrency = "INR" | "USD" | "EUR" | "GBP" | "JPY" | "BHD";
+export type MigrationExport = {
+  accounts: {code: string; kind: "asset" | "liability" | "equity" | "revenue" | "expense"}[];
+  opening_balances: {account: string; currency: MigrationCurrency; amount_minor: number}[];
+  journals: {external_id: string; booked: string; currency: MigrationCurrency; account: string;
+    debit_minor: number; credit_minor: number}[];
+  invoices: {external_id: string; booked: string; currency: MigrationCurrency; party: string; direction: "purchase" | "sale";
+    total_minor: number; journal_id: string | null}[];
+  allocations: {external_id: string; invoice_id: string; journal_id: string; currency: MigrationCurrency; amount_minor: number}[];
+  periods: {start: string; end: string; locked: boolean}[];
+};
+export type MigrationComparison = {
+  source: MigrationExport; target: MigrationExport;
+  account_mapping?: Record<string, string>; tolerance_minor?: Partial<Record<MigrationCurrency, number>>;
+};
+export type MigrationReport = {
+  format: "fintessera.migration-verification/v1"; status: "matched" | "differences";
+  fingerprints: {source: string; target: string; configuration: string};
+  counts: Record<string, {source: number; target: number}>;
+  severity: Record<"critical" | "error" | "info", number>;
+  findings: {severity: "critical" | "error" | "info"; category: string; key: string;
+    source: unknown; target: unknown; side: "source" | "target" | null}[];
+};
 export type AgingTotals = { outstanding_minor: number; invoice_count: number; unknown_due: number;
   current: number; overdue_1_30: number; overdue_31_60: number; overdue_61_90: number; overdue_91_plus: number };
 export type InvoiceAging = AgingTotals & { as_of: string; direction: "purchase" | "sale"; currency: "INR";
@@ -43,6 +66,7 @@ export class FinTessera {
   invoiceAging(direction: "purchase" | "sale", asOf: string): Promise<InvoiceAging>;
   exceptions(): Promise<{kind: string; reference: string; title: string; state: string; action: string}[]>;
   connectors(): Promise<ConnectorCapability[]>;
+  verifyMigration(comparison: MigrationComparison): Promise<MigrationReport>;
   assistantProviders(): Promise<{ id: string; model: string | null }[]>;
   planChecks(task: { request: string; provider?: string; synthetic_consent?: boolean; previous?: string }): Promise<AssistantRun>;
   runChecks(id: string): Promise<AssistantRun>;

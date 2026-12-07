@@ -1,0 +1,26 @@
+name: Verify an accounting migration
+description: Compare reviewed FinTessera CSV exports and fail on material differences.
+inputs:
+  source:
+    description: Directory of normalized source exports
+    required: true
+  target:
+    description: Directory of normalized target exports
+    required: true
+  config:
+    description: Optional JSON file with reviewed account mappings and tolerances
+    required: false
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        options=()
+        if [[ -n "$FINTESSERA_MIGRATION_CONFIG" ]]; then
+          options+=(--config "$FINTESSERA_MIGRATION_CONFIG")
+        fi
+        fintessera verify-migration "$FINTESSERA_MIGRATION_SOURCE" "$FINTESSERA_MIGRATION_TARGET" "${options[@]}" > "$RUNNER_TEMP/fintessera-migration-report.json"
+      env:
+        FINTESSERA_MIGRATION_SOURCE: ${{ inputs.source }}
+        FINTESSERA_MIGRATION_TARGET: ${{ inputs.target }}
+        FINTESSERA_MIGRATION_CONFIG: ${{ inputs.config }}
