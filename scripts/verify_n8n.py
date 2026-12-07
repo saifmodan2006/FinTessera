@@ -77,7 +77,7 @@ def main():
         api = subprocess.Popen([sys.executable, "-m", "uvicorn", "fintessera.api:app_factory", "--factory",
                                 "--host", "127.0.0.1", "--port", "18502"], env=env)
         try:
-            wait_ready(ORIGIN)
+            wait_ready(ORIGIN, attempts=60)
             assert request(ORIGIN, "/workspace", token=READER)["synthetic"]
             execute(pack, scratch)
         finally:

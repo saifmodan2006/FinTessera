@@ -38,8 +38,8 @@ def request(base, path, *, token=None, payload=None, content_type="application/j
         return json.loads(body) if result.headers.get_content_type() == "application/json" else body
 
 
-def wait_ready(base):
-    for _ in range(30):
+def wait_ready(base, attempts=30):
+    for _ in range(attempts):
         try:
             if request(base, "/health")["status"] == "ok":
                 return
