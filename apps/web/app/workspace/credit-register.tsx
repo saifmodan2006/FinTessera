@@ -106,7 +106,7 @@ function CreditDraft({ api, invoices, credits, review }: {
       </select></label>}
       <label>Reference<input name="reference" required maxLength={80} /></label>
       <label>Credit posting date<input type="date" name="booked" required /></label>
-      <label>Credit amount in INR<input name="amount" required inputMode="decimal" /></label>
+      <label>Credit in INR<input name="amount" required inputMode="decimal" /></label>
       {error && <p role="alert" className="notice error">{error}</p>}
       <button className="button primary" disabled={working || (needsCredit && !selected) || (needsInvoice && !eligibleInvoices.length)}>
         {working ? "Preparing draft…" : "Prepare draft"}

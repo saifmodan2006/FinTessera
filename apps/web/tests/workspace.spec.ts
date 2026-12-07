@@ -51,7 +51,7 @@ test("prepares a supplier advance in the accessible invoice workspace", async ({
   await register.getByLabel("Counterparty").fill("Browser Credit Supplier");
   await register.getByLabel("Reference").fill(`WEB-ADV-${Date.now()}`);
   await register.getByLabel("Credit posting date").fill("2026-07-22");
-  await register.getByLabel("Credit amount in INR").fill("60.00");
+  await register.getByLabel("Credit in INR").fill("60.00");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const audit = await new AxeBuilder({ page }).include("#main-content")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
@@ -181,7 +181,7 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   await page.getByRole("row", {name:new RegExp(id)}).getByRole("button", {name:"Allocate payment"}).click();
   await page.getByLabel("Payment reference").fill(id);
   await page.getByLabel("Posting date", {exact:true}).fill("2026-07-12");
-  await page.getByLabel("Amount in INR").fill("36.00");
+  await page.getByLabel("Amount in INR", {exact:true}).fill("36.00");
   await page.getByRole("button", {name:"Prepare allocation draft"}).click();
   await signIn("second-pair-of-eyes");
   await post("Payment for " + id);

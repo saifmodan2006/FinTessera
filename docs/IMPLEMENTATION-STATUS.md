@@ -1,5 +1,10 @@
 # Implementation status
 
+## Unreleased accounting changes
+
+- The INR credit register supports supplier and customer advances, credit notes tied to original invoices, applications, and refunds of unused advances. Posting uses an independent approver and rejects stale or overlapping allocations. The dated read-only register is available in the workspace, REST API, and authenticated MCP. The deterministic credit-register check compares the available balances with ledger control accounts. [Credit register](CREDIT-REGISTER.md) · [Pull request](https://github.com/saifmodan2006/FinTessera/pull/26)
+- The hosted Python suite passed 102 tests with one skip, and the deterministic ledger benchmark passed 70 of 70 cases. The new mobile Chromium advance test passed with its axe check. That browser run found ambiguous field labels in the existing payment test. The labels have been corrected and the combined acceptance check is pending. [Verification run](https://github.com/saifmodan2006/FinTessera/actions/runs/47691953691)
+
 ## 0.6.0 developer preview
 
 - Scoped INR supplier and customer statement comparison adds matched journals, date-specific totals and discrepancies to the Invoices workspace, REST API and stdio MCP. Twenty-two focused Linux accounting and MCP tests passed. The hosted statement browser scenario exercised file upload, exact differences, axe and desktop, tablet and mobile viewport widths. [Statement verification](https://github.com/saifmodan2006/FinTessera/actions/runs/47686294612)
