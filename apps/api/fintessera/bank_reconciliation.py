@@ -69,6 +69,13 @@ def available_bank(tenant):
         BankRow.reference.not_in(legacy_groups), BankRow.reference.not_in(claimed))
 
 
+def journal_claimed(db, tenant, journal_id):
+    if db.get(JournalClaim, (tenant, journal_id)) or db.get(bank_feed.GroupedMatch, (tenant, journal_id)):
+        return True
+    return db.scalar(select(BankRow.reference).where(BankRow.tenant == tenant,
+                                                    BankRow.matched_journal == journal_id)) is not None
+
+
 def available_cash(tenant):
     active = active_journals(tenant, date.max)
     legacy = select(BankRow.matched_journal).where(BankRow.tenant == tenant, BankRow.matched_journal.is_not(None))

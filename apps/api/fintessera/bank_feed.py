@@ -7,11 +7,11 @@ from uuid import UUID
 from xml.etree import ElementTree
 
 from pydantic import model_validator
-from sqlalchemy import ForeignKey, ForeignKeyConstraint, String, and_, func, select
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, String, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .ledger import LedgerError, audit, digest, lock_workspace, require
-from .models import BankRow, Base, Journal, Line
+from .models import BankRow, Base
 from .schemas import Input, to_minor
 
 
@@ -111,24 +111,17 @@ def linked_journals(db, tenant, reference):
 
 
 def unused_cash(db, row, exact):
-    from .bank_reconciliation import JournalClaim
+    from .bank_reconciliation import available_cash
 
-    amount = func.sum(Line.debit - Line.credit)
-    legacy = select(BankRow.matched_journal).where(BankRow.tenant == row.tenant, BankRow.matched_journal.is_not(None))
-    grouped = select(GroupedMatch.journal_id).where(GroupedMatch.tenant == row.tenant)
-    claimed = select(JournalClaim.journal_id).where(JournalClaim.tenant == row.tenant)
+    cash = available_cash(row.tenant)
+    amount = cash.c.amount
     low = max(date.min.toordinal(), row.booked.toordinal() - 3)
     high = min(date.max.toordinal(), row.booked.toordinal() + 3)
     appropriate = amount == row.amount if exact else (
-        and_(amount > 0, amount < row.amount) if row.amount > 0 else and_(amount < 0, amount > row.amount))
+        (amount > 0) & (amount < row.amount) if row.amount > 0 else (amount < 0) & (amount > row.amount))
     return db.execute(
-        select(Journal.id, Journal.booked, amount)
-        .join(Line, and_(Line.tenant == Journal.tenant, Line.journal_id == Journal.id))
-        .where(Journal.tenant == row.tenant, Line.account == "1000", Journal.id.not_in(legacy),
-               Journal.id.not_in(grouped), Journal.id.not_in(claimed),
-               Journal.booked.between(date.fromordinal(low), date.fromordinal(high)))
-        .group_by(Journal.id, Journal.booked).having(appropriate)
-        .order_by(Journal.booked, Journal.id).limit(20 if exact else 40)).all()
+        select(cash).where(appropriate, cash.c.booked.between(date.fromordinal(low), date.fromordinal(high)))
+        .order_by(cash.c.booked, cash.c.id).limit(20 if exact else 40)).all()
 
 
 def proposals(db, row):
@@ -157,3 +150,27 @@ def confirm_group(db, actor, reference, selection):
         db.add(GroupedMatch(tenant=actor.tenant, journal_id=jid, reference=row.reference))
     audit(db, actor, revision, "bank_group_matched", row.reference, journal_ids=sorted(requested))
     return {"reference": row.reference, "journal_ids": sorted(requested), "status": "Matched"}
+
+
+def release_legacy(db, actor, reference, reason):
+    from .bank_reconciliation import BankClaim
+
+    require(actor, "approver")
+    revision = lock_workspace(db, actor.tenant)
+    row = db.get(BankRow, (actor.tenant, reference.casefold()))
+    if row is None:
+        raise LedgerError("Bank record not found", 404)
+    if db.get(BankClaim, (actor.tenant, row.reference)):
+        raise LedgerError("Release the complete reconciliation batch", 409)
+    groups = list(db.scalars(select(GroupedMatch).where(
+        GroupedMatch.tenant == actor.tenant, GroupedMatch.reference == row.reference)))
+    ids = [claim.journal_id for claim in groups]
+    if row.matched_journal:
+        ids.append(row.matched_journal)
+    if not ids:
+        raise LedgerError("The bank record has no active match to release", 409)
+    for claim in groups:
+        db.delete(claim)
+    row.matched_journal = None
+    audit(db, actor, revision, "bank_match_released", row.reference, journal_ids=sorted(ids), reason=reason)
+    return {"reference": row.reference, "journal_ids": sorted(ids), "status": "Released"}

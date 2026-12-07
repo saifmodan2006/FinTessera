@@ -180,14 +180,14 @@ def verification(db, tenant, journal_id):
 
 
 def validate_posting_inputs(db, run, proposal):
-    from .bank_reconciliation import JournalClaim
+    from .bank_reconciliation import journal_claimed
     from .credits import validate_posting as validate_credit
     from .subledger import validate_posting
 
     validate(db, run.tenant, proposal)
     validate_posting(db, run, proposal)
     validate_credit(db, run, proposal)
-    if run.reversal_of and db.get(JournalClaim, (run.tenant, run.reversal_of)):
+    if run.reversal_of and journal_claimed(db, run.tenant, run.reversal_of):
         raise LedgerError("Release the bank reconciliation before reversing this journal", 409)
 
 

@@ -31,6 +31,7 @@ def main():
     skills.add_argument("--version", help="Require the matching FinTessera version")
     skills.add_argument("--root", type=Path, default=Path("skills"))
     reviewed = commands.add_parser("reviewed-skill", help="Inspect or import the pinned external accounting reference")
+    reviewed.add_argument("--name", choices=("invoice-aging", "vendor-statement-reconciliation"), default="invoice-aging")
     reviewed.add_argument("--source", type=Path, help="Read a local copy of the two pinned files instead of downloading them")
     reviewed.add_argument("--review-dir", type=Path, help="Copy the reference to a documentation review directory")
     commands.add_parser("agents", help="List available deterministic agents")
@@ -49,6 +50,9 @@ def main():
     commands.add_parser("invoices", help="Read posted invoice balances")
     commands.add_parser("workflows", help="List saved workflow versions")
     commands.add_parser("exceptions", help="List open items for human review")
+    intake_folder = commands.add_parser("collect-local-documents", help="Collect documents from one authorized local folder")
+    intake_folder.add_argument("folder", type=Path)
+    intake_folder.add_argument("--limit", type=int, choices=range(1, 101), metavar="1–100", default=25)
     migration = commands.add_parser("verify-migration", help="Compare two local normalized accounting exports")
     migration.add_argument("source", type=Path)
     migration.add_argument("target", type=Path)
@@ -113,7 +117,7 @@ def main():
         if args.command == "reviewed-skill":
             from .reviewed_skills import import_reference
 
-            print(json.dumps(import_reference(args.source, args.review_dir), indent=2))
+            print(json.dumps(import_reference(args.source, args.review_dir, args.name), indent=2))
             return
         if args.command == "doctor" and args.setup:
             from .setup_check import check
@@ -267,8 +271,11 @@ def request(args):
         headers["Authorization"] = f"Bearer {token}"
     routes = {"doctor": "/health", "reports": "/reports", "runs": "/runs", "agents": "/agents",
               "invoices": "/invoices", "workflows": "/workflows", "exceptions": "/exceptions"}
-    timeout = 65 if args.command == "assistant" and args.action == "plan" else 10
+    timeout = 65 if args.command == "assistant" and args.action == "plan" else 25 if args.command == "collect-local-documents" else 10
     with httpx.Client(base_url=api, headers=headers, timeout=timeout, trust_env=False) as client:
+        if args.command == "collect-local-documents":
+            from .folder_intake import collect
+            return collect(client, args.folder, args.limit)
         if args.command == "simulate":
             with args.file.open("rb") as file:
                 body = file.read(131073)

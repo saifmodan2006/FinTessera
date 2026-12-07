@@ -16,6 +16,7 @@ from . import (
     access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
     migration_verify, scheduler, statements, subledger, workbook_reports, workflows,
 )
+from . import reviewed_skills
 from .connectors import capabilities
 from .db import database, migrate
 from .demo import seed
@@ -236,6 +237,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def reconcile_statement(data: statements.Statement, db: Db, actor: Actor) -> statements.StatementReport:
         return statements.reconcile(db, actor.tenant, data)
 
+    @app.post("/skills/external/vendor-statement-reconciliation/check")
+    def run_vendor_statement_skill(data: statements.Statement, db: Db, actor: Actor):
+        return reviewed_skills.run_vendor_check(db, actor.tenant, data)
+
     @app.post("/payments", status_code=201)
     def prepare_payment(data: subledger.Payment, db: Db, actor: Actor):
         return run_info(subledger.draft_payment(db, actor, data))
@@ -325,6 +330,14 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         return [{"id": row.id, "sha256": row.sha256, "media": row.media,
                  "created": row.created, "run_id": row.prepared_run} for row in rows]
 
+    @app.get("/documents/reviews/by-fingerprint")
+    def document_by_fingerprint(sha256: Annotated[str, Query(pattern=r"^[a-f0-9]{64}$")], db: Db, actor: Actor):
+        row = db.scalar(select(intake.DocumentReview).where(
+            intake.DocumentReview.tenant == actor.tenant, intake.DocumentReview.sha256 == sha256))
+        if row is None:
+            raise ledger.LedgerError("Document review not found", 404)
+        return {"id": row.id, "sha256": row.sha256}
+
     @app.get("/documents/reviews/{review_id}")
     def document_review(review_id: UUID, db: Db, actor: Actor):
         return intake.review_info(intake.get_review(db, actor.tenant, str(review_id)))
@@ -384,6 +397,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     @app.post("/bank/{reference}/group-match")
     def match_group(reference: Reference, data: bank_feed.GroupSelection, db: Db, actor: Actor):
         return bank_feed.confirm_group(db, actor, reference, data)
+
+    @app.post("/bank/release-match")
+    def release_bank_match(reference: Reference, data: bank_reconciliation.ReleaseMatch, db: Db, actor: Actor):
+        return bank_feed.release_legacy(db, actor, reference, data.reason)
 
     @app.post("/gst/compare")
     def gst_compare(data: gst.Reconciliation, actor: Actor):
