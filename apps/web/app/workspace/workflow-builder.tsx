@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { Api, WorkspaceIdentity } from "./types";
-import { json } from "./types";
+import { json, money } from "./types";
 import { Resource, human } from "./workspace";
 
 const NAMES = {
@@ -11,15 +11,22 @@ const NAMES = {
   invoice_review: "Review outstanding invoices", human_review: "Pause for independent review",
   simulate: "Simulate journal", branch: "Branch on trial balance", scheduler_failure: "Scheduled step failed",
   accounting_check: "Run accounting check",
+  month_end_packet: "Prepare dated close packet",
 };
 type NodeKind = Exclude<keyof typeof NAMES, "scheduler_failure">;
-type Node = { kind: NodeKind; proposal?: unknown; balanced_next?: number; unbalanced_next?: number; agent?: string };
+type Node = { kind: NodeKind; proposal?: unknown; balanced_next?: number; unbalanced_next?: number; agent?: string;
+  period_start?: string; period_end?: string };
 type Definition = { title: string; nodes: Node[] };
 type Version = Definition & { slug: string; version: number };
 type Execution = { id: string; slug: string; version: number; owner: string; status: string; checkpoint: number;
   results: { kind: keyof typeof NAMES; actor: string; result: unknown; checkpoint: number }[] };
 type Template = Definition & { id: string };
 type Schedule = {id: string; slug: string; version: number; owner: string; every_seconds: number; next_due: number; enabled: boolean};
+type CloseExport = {
+  status: string;
+  packet: { company: string; period_start: string; period_end: string; snapshot_sha256: string;
+    exceptions: Record<string, number>; manual_review: string[]; period_profit_and_loss: Record<string, number> };
+};
 
 export function WorkflowBuilder({ api, identity }: { api: Api; identity: WorkspaceIdentity }) {
   const [slug, setSlug] = useState("");
@@ -32,6 +39,8 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
   const [interval, setIntervalValue] = useState("3600");
   const [add, setAdd] = useState<NodeKind>("trial_balance");
   const [agent, setAgent] = useState("audit");
+  const [closeMonth, setCloseMonth] = useState("");
+  const [packetId, setPacketId] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,6 +65,17 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
 
   function append() {
     setError("");
+    if (add === "month_end_packet") {
+      if (!/^\d{4}-\d{2}$/.test(closeMonth) || nodes.length) {
+        setError("Choose a calendar month and start with an empty workflow for the close packet.");
+        return;
+      }
+      const [year, month] = closeMonth.split("-").map(Number);
+      const endDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      setNodes([{kind: add, period_start: `${closeMonth}-01`, period_end: `${closeMonth}-${endDay}`},
+        {kind: "human_review"}]);
+      return;
+    }
     try {
       const node: Node = add === "simulate" ? {kind: add, proposal: JSON.parse(proposal)}
         : add === "branch" ? {kind: add, balanced_next: Number(yes), unbalanced_next: Number(no)}
@@ -95,6 +115,7 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
         <label>Workflow title<input required maxLength={100} value={title} onChange={event => setTitle(event.target.value)} /></label>
         <ol className="workflow-steps">
           {nodes.map((node, i) => <li key={i}><strong>{NAMES[node.kind]}</strong>
+            {node.period_start && <p>{node.period_start} to {node.period_end}</p>}
             {node.kind === "branch" && <p>Balanced → {node.balanced_next} · Unbalanced → {node.unbalanced_next}</p>}
             {node.agent && <p>{node.agent.replaceAll("-", " ")}</p>}<span className="actions">
             <button type="button" className="button" aria-label={"Move step " + (i + 1) + " up"} disabled={i === 0} onClick={() => move(i, -1)}>Up</button>
@@ -105,6 +126,9 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
         <label>Step type<select value={add} onChange={event => setAdd(event.target.value as NodeKind)}>
           {Object.entries(NAMES).filter(([key]) => key !== "scheduler_failure").map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select></label>
+        {add === "month_end_packet" && <label>Accounting month
+          <input type="month" value={closeMonth} onChange={event => setCloseMonth(event.target.value)} />
+        </label>}
         {add === "accounting_check" && <Resource<{id:string; purpose:string}[]> api={api} path="/agents" version={0}>
           {items => <label>Accounting check<select value={agent} onChange={event => setAgent(event.target.value)}>
             {items.map(item => <option key={item.id} value={item.id}>{item.purpose}</option>)}
@@ -160,8 +184,11 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
           const isOwner = identity.user === item.owner && editable;
           const canAdvance = item.status === "ready" && isOwner;
           const path = "/workflow-runs/" + item.id;
+          const hasPacket = item.results.some(result => result.kind === "month_end_packet");
           return <li key={item.id}><strong>{item.slug}</strong> · v{item.version} · {human(item.status)} · {item.results.length} checkpoint(s)
             <div className="actions">
+              {hasPacket && <button type="button" className="button" aria-expanded={packetId === item.id}
+                onClick={() => setPacketId(packetId === item.id ? "" : item.id)}>Inspect close package</button>}
               {(canReview || canAdvance) && <button className="button primary" disabled={busy} onClick={() => perform(async () => {
                 await api(path + "/advance", json({checkpoint:item.checkpoint}));
                 return canReview ? "Review checkpoint confirmed." : "Workflow checkpoint recorded.";
@@ -172,6 +199,24 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
                   return "Workflow execution cancelled.";
                 })}>Cancel execution</button>}
             </div>
+            {hasPacket && packetId === item.id && <Resource<CloseExport> api={api} version={refresh} path={path + "/close-package"}>
+              {packageData => <section aria-label="Close preparation package">
+                <h3>{packageData.packet.company} · {packageData.packet.period_end}</h3>
+                <p>{packageData.status === "outdated" ? "Outdated. Prepare a fresh close packet for review." : human(packageData.status)}</p>
+                <p>Period profit {money(packageData.packet.period_profit_and_loss.profit)}</p>
+                <dl className="details">{Object.entries(packageData.packet.exceptions).map(([name, count]) =>
+                  <div key={name}><dt>{human(name)}</dt><dd>{count}</dd></div>)}</dl>
+                <p>Independent review covers {packageData.packet.manual_review.join(", ").toLowerCase()}.</p>
+                <button type="button" className="button" onClick={() => {
+                  const url = URL.createObjectURL(new Blob([JSON.stringify(packageData, null, 2)], {type: "application/json"}));
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = `close-${packageData.packet.period_end}-${item.id}.json`;
+                  link.click();
+                  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}>Download close package</button>
+              </section>}
+            </Resource>}
             {item.results.map(result => <details key={result.checkpoint}>
               <summary>{NAMES[result.kind]} · {result.actor}</summary><pre>{JSON.stringify(result.result, null, 2)}</pre>
             </details>)}
