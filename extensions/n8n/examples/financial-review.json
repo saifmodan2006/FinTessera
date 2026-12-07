@@ -1,0 +1,17 @@
+{
+  "id": "FinTesseraRead01",
+  "name": "FinTessera financial review",
+  "active": false,
+  "nodes": [
+    {"id":"59687126-1075-4cad-a8bd-bbc390b5c8bf","name":"Start","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+    {"id":"406db7ad-e427-4c9b-a95d-28ce3860a5be","name":"Financial report","type":"n8n-nodes-fintessera.finTessera","typeVersion":1,"position":[240,0],"parameters":{"operation":"report","through":"2026-07-31"}},
+    {"id":"093bd70a-977d-4ebe-8eac-d7678df82212","name":"Payable aging","type":"n8n-nodes-fintessera.finTessera","typeVersion":1,"position":[240,-160],"parameters":{"operation":"payable","asOf":"2026-07-31"}},
+    {"id":"63d99660-714c-486e-a116-b5f31ac87555","name":"Exceptions","type":"n8n-nodes-fintessera.finTessera","typeVersion":1,"position":[240,160],"parameters":{"operation":"exceptions"}}
+  ],
+  "connections": {"Start":{"main":[[
+    {"node":"Payable aging","type":"main","index":0},
+    {"node":"Financial report","type":"main","index":0},
+    {"node":"Exceptions","type":"main","index":0}
+  ]]}},
+  "settings": {"executionOrder":"v1"}
+}
