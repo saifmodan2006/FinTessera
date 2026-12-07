@@ -49,6 +49,10 @@ def main():
     commands.add_parser("invoices", help="Read posted invoice balances")
     commands.add_parser("workflows", help="List saved workflow versions")
     commands.add_parser("exceptions", help="List open items for human review")
+    migration = commands.add_parser("verify-migration", help="Compare two local normalized accounting exports")
+    migration.add_argument("source", type=Path)
+    migration.add_argument("target", type=Path)
+    migration.add_argument("--config", type=Path, help="Read reviewed account mappings and minor-unit tolerances")
     commands.add_parser("runs", help="List recent accounting runs")
     tally = commands.add_parser("tally-ledgers", help="Read a local TallyPrime ledger-master export")
     tally.add_argument("file", type=Path)
@@ -93,6 +97,19 @@ def main():
     serve.add_argument("--port", type=int, default=8088)
     args = parser.parse_args()
     try:
+        if args.command == "verify-migration":
+            from .migration_verify import Comparison, compare, read_export, read_limited
+
+            try:
+                options = json.loads(read_limited(args.config)) if args.config else {}
+                if not isinstance(options, dict) or set(options) - {"account_mapping", "tolerance_minor"}:
+                    raise ValueError("Invalid migration options")
+                comparison = Comparison(source=read_export(args.source), target=read_export(args.target), **options)
+            except (ValueError, RecursionError) as exc:
+                raise LedgerError("The migration export or its configuration is invalid") from exc
+            result = compare(comparison)
+            print(json.dumps(result, indent=2))
+            raise SystemExit(2 if result["status"] == "differences" else 0)
         if args.command == "reviewed-skill":
             from .reviewed_skills import import_reference
 

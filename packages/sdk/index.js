@@ -43,6 +43,7 @@ export class FinTessera {
   }
   exceptions() { return this.#request("/exceptions"); }
   connectors() { return this.#request("/connectors"); }
+  verifyMigration(comparison) { return this.#request("/migration/verify", comparison); }
   assistantProviders() { return this.#request("/assistant/providers"); }
   planChecks(task) { return this.#request("/assistant/runs", task); }
   runChecks(id) { return this.#request("/assistant/runs/" + encodeURIComponent(id) + "/execute", {}); }

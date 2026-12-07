@@ -7,7 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from . import access, agents, assistant, fx, ledger, scheduler
+from . import access, agents, assistant, fx, ledger, migration_verify, scheduler
 from .db import database
 from .connectors import capabilities
 from .evidence_graph import report_sources, trace
@@ -76,6 +76,12 @@ def tools_for(mcp, read, *, draft=None):
             if item is None:
                 return {"status": "unsupported", "connector": connector}
             return {"status": "catalogued", **item}
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def verify_accounting_migration(comparison: migration_verify.Comparison) -> dict[str, Any]:
+        """Compare two supplied normalized exports without writing to either ledger."""
+        with read():
+            return migration_verify.compare(comparison)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def run_accounting_check(name: str) -> dict[str, Any]:
