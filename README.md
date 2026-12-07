@@ -44,6 +44,13 @@ Open [API documentation](http://127.0.0.1:8088/docs) for endpoints and request s
 
 For a standalone installation, download the Python wheel, npm tarball, MCP bundle or Agent Skills archive from the release. [Downloads and checksums](https://github.com/saifmodan2006/FinTessera/releases) · [Installation profiles](docs/INSTALL.md)
 
+## Current development workflows
+
+- Prepare INR advances, invoice-linked credit notes, applications and unused advance refunds for independent posting approval. Review dated balances and control accounts. [Credit register](docs/CREDIT-REGISTER.md)
+- Compare groups of up to three bank rows and three posted cash journals. Approvers can confirm exact totals and release matches with an audit reason. [Grouped reconciliation](docs/BANK-MATCH-BATCHES.md)
+- Schedule month-end preparation and export a dated package with financial statements, source evidence and unresolved items. Review checks the saved fingerprint against the current books. [Month-end preparation](docs/MONTH-END-PREPARATION.md)
+- Import invoice and statement workbooks, download spreadsheet-safe exports, or use the native community node from a self-hosted n8n instance. [Accounting workbooks](docs/ACCOUNTING-WORKBOOKS.md) · [Native n8n installation](extensions/n8n/README.md)
+
 ## Development
 
 Use Python 3.12 and Node.js 24. Install Python dependencies in a virtual environment.
