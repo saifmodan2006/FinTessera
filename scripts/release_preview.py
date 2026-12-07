@@ -51,6 +51,7 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, help="Write to a new directory to preserve earlier release artifacts")
     parser.add_argument("--evidence", type=Path, action="append", default=[])
+    parser.add_argument("--include-n8n", action="store_true", help="Package the native node with its build dependencies installed")
     args = parser.parse_args()
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     target = args.output_dir or ROOT / "dist" / version
@@ -61,6 +62,8 @@ def main():
         raise SystemExit("npm is required")
     command(sys.executable, "-m", "build", "--outdir", str(target))
     command(npm, "pack", "./packages/sdk", "--pack-destination", str(target))
+    if args.include_n8n:
+        command(npm, "pack", "./extensions/n8n", "--pack-destination", str(target))
     command("git", "archive", "--format=zip", f"--prefix=fintessera-{version}/",
             f"--output={target / f'fintessera-source-{version}.zip'}", "HEAD")
     bundle(version, target)
@@ -72,6 +75,7 @@ def main():
         for name in (f"golden-{version}.json", f"benchmark-{version}.json",
                      f"assistant-holdout-{version}.json", f"assistant-reliability-{version}.json",
                      f"close-preparation-holdout-{version}.json",
+                         f"controls-and-evidence-holdout-{version}.json",
                      f"assistant-deterministic-{version}.json", f"assistant-ollama-{version}.json",
                      f"assistant-compatible-{version}.json", f"erpnext-sandbox-{version}.json"):
             src = ROOT / "dist" / name
