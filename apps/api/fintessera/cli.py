@@ -61,6 +61,9 @@ def main():
         page.add_argument("--limit", type=int, default=100)
     erp_readback = commands.add_parser("erpnext-verify-invoice", help="Read a submitted ERPNext invoice by exact external ID")
     erp_readback.add_argument("external_id")
+    erp_harness = commands.add_parser("erpnext-verify-synthetic", help="Verify a populated synthetic company against an expected manifest")
+    erp_harness.add_argument("manifest", type=Path)
+    erp_harness.add_argument("--page-size", type=int, choices=range(1, 101), metavar="1–100", default=20)
     commands.add_parser("mcp", help="Start the read-only MCP server over stdio")
     mcp_http = commands.add_parser("mcp-http", help="Start read-only Streamable HTTP on loopback")
     mcp_http.add_argument("--port", type=int, choices=range(1024, 65536), metavar="1024–65535", default=8089)
@@ -132,6 +135,20 @@ def main():
         if args.command == "tally-ledgers":
             from .tally import ledger_export
             print(json.dumps(ledger_export(args.file, args.company), indent=2))
+            return
+        if args.command == "erpnext-verify-synthetic":
+            from .connectors import erpnext_from_env
+            from .erpnext_verify import ExpectedCompany, verify
+
+            try:
+                with args.manifest.open("rb") as stream:
+                    raw = stream.read(32769)
+                if len(raw) > 32768:
+                    raise ValueError("Manifest exceeds 32 KiB")
+                expected = ExpectedCompany.model_validate_json(raw)
+            except ValueError as exc:
+                raise LedgerError("Supply a valid synthetic ERPNext verification manifest") from exc
+            print(json.dumps(verify(erpnext_from_env(), expected, page_size=args.page_size), indent=2))
             return
         if args.command in ("erpnext-invoices", "erpnext-companies", "erpnext-accounts",
                             "erpnext-ledger", "erpnext-verify-invoice"):
