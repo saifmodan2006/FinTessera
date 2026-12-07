@@ -16,6 +16,7 @@ from . import (
     access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
     migration_verify, scheduler, statements, subledger, workbook_reports, workflows,
 )
+from . import reviewed_skills
 from .connectors import capabilities
 from .db import database, migrate
 from .demo import seed
@@ -235,6 +236,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     @app.post("/invoices/reconcile-statement")
     def reconcile_statement(data: statements.Statement, db: Db, actor: Actor) -> statements.StatementReport:
         return statements.reconcile(db, actor.tenant, data)
+
+    @app.post("/skills/external/vendor-statement-reconciliation/check")
+    def run_vendor_statement_skill(data: statements.Statement, db: Db, actor: Actor):
+        return reviewed_skills.run_vendor_check(db, actor.tenant, data)
 
     @app.post("/payments", status_code=201)
     def prepare_payment(data: subledger.Payment, db: Db, actor: Actor):
