@@ -37,11 +37,14 @@ def execute(pack: Path, scratch: Path):
     credential_file.write_text(json.dumps(credentials))
     subprocess.run([*base, IMAGE, "import:credentials", "--input=/test/credentials.json"], check=True)
     seen = {}
+    journal = request(ORIGIN, "/journals", token=READER)[0]
     for example in sorted(EXAMPLES.glob("*.json")):
         workflow = json.loads(example.read_text())
         for node in workflow["nodes"]:
             if node["type"].startswith("n8n-nodes-fintessera."):
                 node["credentials"] = {"finTesseraApi": {"id": CREDENTIAL, "name": CREDENTIAL}}
+                if node["parameters"]["operation"] == "verify":
+                    node["parameters"]["identifier"] = journal["id"]
         (fixtures / "workflow.json").write_text(json.dumps(workflow))
         subprocess.run([*base, IMAGE, "import:workflow", "--input=/test/workflow.json"], check=True)
         run = subprocess.run([*base, IMAGE, "execute", f"--id={workflow['id']}", "--rawOutput"],
@@ -59,6 +62,9 @@ def execute(pack: Path, scratch: Path):
     assert seen["Payable aging"]["direction"] == "purchase"
     assert len(seen["Exceptions"]["records"]) == 3
     assert seen["Compare supplier statement"]["statement_minor"] == 12300
+    verified = seen["Verify posted journal"]
+    assert verified["status"] == "verified" and verified["journal"] == journal
+    assert verified["expected_digest"] == verified["observed_digest"]
     print(json.dumps({"n8n_image": IMAGE, "installed_native_package": True,
                       "trial_balance_minor": trial["debits"], "verified_operations": sorted(seen)}))
 
