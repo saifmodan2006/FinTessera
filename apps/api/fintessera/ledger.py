@@ -179,6 +179,18 @@ def verification(db, tenant, journal_id):
             "prepared_by": run.prepared_by, "approved_by": run.approved_by}
 
 
+def validate_posting_inputs(db, run, proposal):
+    from .bank_reconciliation import JournalClaim
+    from .credits import validate_posting as validate_credit
+    from .subledger import validate_posting
+
+    validate(db, run.tenant, proposal)
+    validate_posting(db, run, proposal)
+    validate_credit(db, run, proposal)
+    if run.reversal_of and db.get(JournalClaim, (run.tenant, run.reversal_of)):
+        raise LedgerError("Release the bank reconciliation before reversing this journal", 409)
+
+
 def execute(db, actor, run_id, token):
     require(actor, "approver")
     revision = lock_workspace(db, actor.tenant)
@@ -191,15 +203,7 @@ def execute(db, actor, run_id, token):
     if digest(run.proposal) != run.digest:
         raise LedgerError("Proposal changed after approval", 409)
     proposal = Proposal.model_validate(run.proposal)
-    validate(db, actor.tenant, proposal)
-    from .subledger import validate_posting
-    validate_posting(db, run, proposal)
-    from .credits import validate_posting as validate_credit
-    validate_credit(db, run, proposal)
-    if run.reversal_of:
-        from .bank_reconciliation import JournalClaim
-        if db.get(JournalClaim, (actor.tenant, run.reversal_of)):
-            raise LedgerError("Release the bank reconciliation before reversing this journal", 409)
+    validate_posting_inputs(db, run, proposal)
     journal = Journal(tenant=actor.tenant, id=str(uuid4()), run_id=run.id, source=run.source,
                       booked=proposal.booked, memo=proposal.memo,
                       currency=proposal.currency, reversal_of=run.reversal_of)
