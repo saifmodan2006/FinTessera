@@ -92,6 +92,7 @@ export function RunReview({ run, api, identity, close, refresh }: {
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
   const retired = item.status === "verified" || item.status === "cancelled";
 
   async function perform(action: () => Promise<void>) {
@@ -115,6 +116,8 @@ export function RunReview({ run, api, identity, close, refresh }: {
       </details> : null}
       <p className="digest">Preview fingerprint <code>{item.digest}</code></p>
       <div className="actions">
+        <button type="button" className="button" aria-expanded={showRecovery}
+          onClick={() => setShowRecovery(current => !current)}>Check posting recovery</button>
         {!retired && <button className="button" disabled={busy}
           onClick={() => perform(async () => setPreview(await api<Preview>("/simulate", json(item.proposal))))}>Simulate posting</button>}
         {identity.role === "approver" && preview && !approvedToken &&
@@ -142,6 +145,13 @@ export function RunReview({ run, api, identity, close, refresh }: {
     </section>
     {error && <p className="notice error" role="alert">{error}</p>}
     {feedback && <p className="notice" role="status"><CheckCircle2 size={18} aria-hidden /> {feedback}</p>}
+    {showRecovery && <section className="panel" aria-label="Posting recovery">
+      <h2>Posting recovery</h2>
+      <Resource<{ status: string; reason: string; journal_id: string | null }> api={api}
+        path={`/runs/${item.id}/recovery`} version={item.status === "verified" ? 2 : item.status === "approved" ? 1 : 0}>
+        {result => <><p>{result.reason}</p>{result.journal_id && <p>Saved journal <code>{result.journal_id}</code></p>}</>}
+      </Resource>
+    </section>}
     {preview && <section className="panel"><div className="panel-heading"><h2>Simulation</h2>
       <span className="pill">Debits and credits balance</span></div>
       <Table headings={["Account", "Before", "Change", "After"]} rows={preview.accounts.map(
