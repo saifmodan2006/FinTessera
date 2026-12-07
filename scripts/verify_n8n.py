@@ -1,0 +1,86 @@
+"""Install the packed native node and run its workflows in an isolated n8n service."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from golden import READER, ROOT, request, wait_ready
+
+ORIGIN = "http://127.0.0.1:18502"
+IMAGE = os.environ.get("N8N_IMAGE", "n8nio/n8n:2.50.7")
+EXAMPLES = ROOT / "extensions" / "n8n" / "examples"
+CREDENTIAL = "FinTesseraDemoReader"
+
+
+def execute(pack: Path, scratch: Path):
+    settings = scratch / "n8n"
+    fixtures = scratch / "fixtures"
+    fixtures.mkdir(mode=0o755)
+    node_install = settings / "nodes"
+    node_install.mkdir(parents=True)
+    # The published n8n container runs as uid 1000. This is an isolated CI directory.
+    subprocess.run(["sudo", "chown", "-R", "1000:1000", str(settings)], check=True)
+    base = ["docker", "run", "--rm", "--network", "host",
+            "--volume", f"{settings}:/home/node/.n8n",
+            "--volume", f"{fixtures}:/test:ro", "--volume", f"{pack}:/package.tgz:ro",
+            "--env", "N8N_DIAGNOSTICS_ENABLED=false", "--env", "N8N_VERSION_NOTIFICATIONS_ENABLED=false",
+            "--env", "N8N_COMMUNITY_PACKAGES_ENABLED=true", "--env", "N8N_UNVERIFIED_PACKAGES_ENABLED=true",
+            "--env", "N8N_LOG_LEVEL=info"]
+    subprocess.run([*base, "--entrypoint", "sh", "--workdir", "/home/node/.n8n/nodes", IMAGE,
+                    "-ec", "npm install --omit=dev --ignore-scripts --no-fund --no-audit /package.tgz"], check=True)
+    credentials = [{"id": CREDENTIAL, "name": CREDENTIAL, "type": "finTesseraApi",
+                    "data": {"origin": ORIGIN, "credential": READER}}]
+    credential_file = fixtures / "credentials.json"
+    credential_file.write_text(json.dumps(credentials))
+    subprocess.run([*base, IMAGE, "import:credentials", "--input=/test/credentials.json"], check=True)
+    seen = {}
+    for example in sorted(EXAMPLES.glob("*.json")):
+        workflow = json.loads(example.read_text())
+        for node in workflow["nodes"]:
+            if node["type"].startswith("n8n-nodes-fintessera."):
+                node["credentials"] = {"finTesseraApi": {"id": CREDENTIAL, "name": CREDENTIAL}}
+        (fixtures / "workflow.json").write_text(json.dumps(workflow))
+        subprocess.run([*base, IMAGE, "import:workflow", "--input=/test/workflow.json"], check=True)
+        run = subprocess.run([*base, IMAGE, "execute", f"--id={workflow['id']}", "--rawOutput"],
+                             text=True, stdout=subprocess.PIPE, check=True)
+        # Environment warnings can precede the JSON emitted by the CLI.
+        start = next((line for line, value in enumerate(run.stdout.splitlines()) if value.strip() == "{"), None)
+        if start is None:
+            raise AssertionError("n8n did not print a JSON execution result:\n" + run.stdout[-2000:])
+        document, _ = json.JSONDecoder().raw_decode("\n".join(run.stdout.splitlines()[start:]).lstrip())
+        result = document["data"]["resultData"]["runData"]
+        for name in result.keys() - {"Start"}:
+            seen[name] = result[name][0]["data"]["main"][0][0]["json"]
+    trial = seen["Financial report"]
+    assert trial["currency"] == "INR" and trial["debits"] == trial["credits"] == 5_445_000
+    assert seen["Payable aging"]["direction"] == "purchase"
+    assert len(seen["Exceptions"]["records"]) == 3
+    assert seen["Compare supplier statement"]["statement_minor"] == 12300
+    print(json.dumps({"n8n_image": IMAGE, "installed_native_package": True,
+                      "trial_balance_minor": trial["debits"], "verified_operations": sorted(seen)}))
+
+
+def main():
+    pack = Path(sys.argv[1]).resolve(strict=True)
+    with TemporaryDirectory(prefix="fintessera-n8n-", ignore_cleanup_errors=True) as location:
+        scratch = Path(location)
+        env = os.environ | {"FINTESSERA_DEMO": "1", "FINTESSERA_DATABASE_URL": f"sqlite:///{scratch / 'demo.db'}"}
+        api = subprocess.Popen([sys.executable, "-m", "uvicorn", "fintessera.api:app_factory", "--factory",
+                                "--host", "127.0.0.1", "--port", "18502"], env=env)
+        try:
+            wait_ready(ORIGIN)
+            assert request(ORIGIN, "/workspace", token=READER)["synthetic"]
+            execute(pack, scratch)
+        finally:
+            api.terminate()
+            api.wait(timeout=15)
+            settings = scratch / "n8n"
+            if settings.is_dir():
+                subprocess.run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(settings)], check=True)
+
+
+if __name__ == "__main__":
+    main()

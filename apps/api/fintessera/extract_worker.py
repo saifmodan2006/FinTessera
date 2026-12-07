@@ -89,11 +89,13 @@ def main():
         raw = sys.stdin.buffer.read(MAX_IMAGE + 1)
         if len(raw) > MAX_IMAGE:
             raise ValueError("Document exceeds 2 MiB")
-        if sys.argv[1] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+        if sys.argv[1] in ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           "fintessera-invoice-workbook", "fintessera-statement-workbook"):
             # Executed by absolute path, so import the installed package explicitly.
-            from spreadsheet import extract as workbook_extract
+            from spreadsheet import MEDIA, extract as workbook_extract, extract_accounting_rows
 
-            result = {"bank_rows": workbook_extract(raw)}
+            result = {"bank_rows": workbook_extract(raw)} if sys.argv[1] == MEDIA else {
+                "accounting_rows": extract_accounting_rows(raw, sys.argv[1])}
         elif sys.argv[1] == "fintessera-invoice-metadata":
             reader = PdfReader(BytesIO(raw), strict=True)
             if reader.is_encrypted or len(reader.pages) != 1:

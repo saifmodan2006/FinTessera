@@ -30,7 +30,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const sessionCookie = { httpOnly: true, sameSite: "strict" as const, path: "/api/books",
     secure: origin.startsWith("https://") || process.env.FINTESSERA_SECURE_COOKIES === "1" };
 
-  const intake = route === "documents/reviews";
+  const intake = ["documents/reviews", "documents/invoice-workbook", "invoices/reconcile-statement-workbook"].includes(route);
   const limit = intake ? 2 * 1024 * 1024 : 131072;
   let body: ArrayBuffer | undefined;
   if (request.method === "POST" || request.method === "PUT") {
@@ -81,9 +81,14 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     if (response.status >= 300 && response.status < 400) {
       return Response.json({ detail: "Unexpected API redirect" }, { status: 502 });
     }
-    return new Response(response.body, { status: response.status, headers: {
-      "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff"
-    } });
+    const csv = response.ok && response.headers.get("content-type")?.startsWith("text/csv") &&
+      /^reports\/(aging|journals|exceptions)\.csv$/.test(route);
+    const responseHeaders = new Headers({
+      "content-type": csv ? "text/csv; charset=utf-8" : "application/json",
+      "cache-control": "no-store", "x-content-type-options": "nosniff",
+    });
+    if (csv) responseHeaders.set("Content-Disposition", response.headers.get("Content-Disposition") ?? "attachment");
+    return new Response(response.body, { status: response.status, headers: responseHeaders });
   } catch {
     return Response.json({ detail: "The accounting API is unavailable. Check that it is running." }, { status: 503 });
   }

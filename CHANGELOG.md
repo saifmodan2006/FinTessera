@@ -7,6 +7,7 @@
 - Added ranked bank reconciliation for up to three statement entries and three cash journals, with exact-total confirmation and a recorded release.
 - Added scheduled monthly close preparation with dated evidence, an exportable packet, and fingerprint checks before independent review.
 - Added a read-only migration verifier for normalized accounting exports, with CLI, API, SDK and MCP access.
+- Added XLSX invoice drafts and open-item statement comparison, with spreadsheet-safe CSV exports for aging, journal lines, and exceptions.
 
 ## 0.6.0 developer preview
 

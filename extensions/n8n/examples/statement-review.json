@@ -1,0 +1,11 @@
+{
+  "id": "FinTesseraStmt01",
+  "name": "FinTessera supplier statement review",
+  "active": false,
+  "nodes": [
+    {"id":"c43e8e3d-fe82-444b-bb3b-b1f6e5fd6c30","name":"Start","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+    {"id":"72ee2668-986a-4815-808b-f513124d0c5a","name":"Compare supplier statement","type":"n8n-nodes-fintessera.finTessera","typeVersion":1,"position":[240,0],"parameters":{"operation":"statement","party":"Example Supplier","direction":"purchase","asOf":"2026-07-31","statementLines":"[{\"invoice\":\"SYN-001\",\"outstanding_minor\":12300}]"}}
+  ],
+  "connections": {"Start":{"main":[[{"node":"Compare supplier statement","type":"main","index":0}]]}},
+  "settings": {"executionOrder":"v1"}
+}

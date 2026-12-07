@@ -203,7 +203,7 @@ test("reviews PDF evidence, posts a partial payment, and saves workflow checkpoi
   await page.setViewportSize({width:1440, height:900});
 
   const statement = page.getByRole("region", {name:"Reconcile a statement"});
-  await statement.getByLabel("Statement JSON").setInputFiles({
+  await statement.getByLabel("Statement file").setInputFiles({
     name: "supplier-statement.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
       direction: "purchase", party: agingSupplier, as_of: "2026-07-12", currency: "INR",
       lines: [{invoice: id, outstanding_minor: 19900}],

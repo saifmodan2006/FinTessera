@@ -20,14 +20,24 @@ export function Documents({ api, identity, version, refresh, review }: Inputs & 
   const [file, setFile] = useState<File>();
   const [extract, setExtract] = useState<IntakeReview>();
   const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function upload(sample: boolean) {
     setError("");
+    setFeedback("");
     setBusy(true);
     try {
       if (!sample && !file) throw new Error("Choose an invoice file.");
       const extension = file?.name.toLowerCase().split(".").pop();
+      if (!sample && extension === "xlsx") {
+        const runs = await api<Run[]>("/documents/invoice-workbook", {
+          method: "POST", headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, body: file,
+        });
+        refresh();
+        setFeedback(`${runs.length} invoice drafts are available for review.`);
+        return;
+      }
       const media = extension === "pdf" ? "application/pdf" : extension === "png" ? "image/png"
         : extension === "jpg" || extension === "jpeg" ? "image/jpeg" : undefined;
       if (!sample && media) {
@@ -50,16 +60,19 @@ export function Documents({ api, identity, version, refresh, review }: Inputs & 
   return <>
     {identity.role === "preparer" && <section className="panel upload-panel">
       <span className="flow-icon"><FileText size={22} aria-hidden /></span>
-      <div><h2>Prepare an invoice</h2><p>Use structured JSON for a draft, or upload an invoice PDF, PNG, or JPEG for field review. Document limit 2 MiB.</p>
+      <div><h2>Prepare an invoice</h2><p>Use structured JSON or an XLSX invoice workbook for drafts. Upload a PDF, PNG, or JPEG for field review.</p>
         <form onSubmit={event => { event.preventDefault(); void upload(false); }}>
           <label htmlFor="invoice-file">Invoice file</label>
-          <input id="invoice-file" type="file" accept=".json,.pdf,.png,.jpg,.jpeg,application/pdf,application/json,image/png,image/jpeg"
+          <input id="invoice-file" type="file" accept=".json,.xlsx,.pdf,.png,.jpg,.jpeg,application/pdf,application/json,image/png,image/jpeg"
             onChange={event => setFile(event.target.files?.[0])} />
-          <div className="actions"><button className="button primary" disabled={!file || busy}><Upload size={16} aria-hidden /> {file && !file.name.toLowerCase().endsWith(".json") ? "Extract invoice" : "Prepare draft"}</button>
+          <div className="actions"><button className="button primary" disabled={!file || busy}><Upload size={16} aria-hidden />
+            {file?.name.toLowerCase().endsWith(".xlsx") ? "Prepare workbook drafts" :
+              file && !file.name.toLowerCase().endsWith(".json") ? "Extract invoice" : "Prepare draft"}</button>
             {identity.synthetic && <button className="button" type="button" disabled={busy} onClick={() => upload(true)}>Use sample invoice</button>}</div>
         </form>
       </div></section>}
     {error && <p className="notice error" role="alert">{error}</p>}
+    {feedback && <p className="notice" role="status">{feedback}</p>}
     {extract ? <ReviewExtract key={extract.id} data={extract} api={api} canPrepare={identity.role === "preparer"}
       close={() => setExtract(undefined)} done={run => { refresh(); review(run); }} /> :
       <DocumentQueue api={api} version={version} open={setExtract} />}
