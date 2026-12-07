@@ -7,6 +7,7 @@ import { json, money } from "./types";
 import { Resource, Table } from "./workspace";
 import { StatementReview } from "./statement-review";
 import { CreditRegister } from "./credit-register";
+import { CsvDownload } from "./csv-download";
 
 type InvoiceBalance = {
   id: string; number: string; party: string; direction: "purchase" | "sale";
@@ -63,6 +64,8 @@ export function Invoices({ api, identity, version, review }: {
     {direction !== "all" && <section className="panel invoice-aging" aria-labelledby="invoice-aging-title">
       <div className="panel-heading"><h2 id="invoice-aging-title">{direction === "purchase" ? "Payable aging" : "Receivable aging"}</h2></div>
       <label className="report-date">Aging date<input type="date" value={agingDate} onChange={event => setAgingDate(event.target.value)} /></label>
+      {agingDate && <CsvDownload api={api} path={`/reports/aging.csv?${new URLSearchParams({ direction, as_of: agingDate })}`}
+        filename={`${direction}-aging-${agingDate}.csv`} label="Download aging CSV" />}
       {agingDate && <Resource<Aging> key={`${direction}-${agingDate}-${version}`} api={api} version={version}
         path={`/invoices/aging?${new URLSearchParams({ direction, as_of: agingDate })}`}>
         {report => <>

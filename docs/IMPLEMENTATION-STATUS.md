@@ -6,6 +6,7 @@
 - The hosted Python suite passed 102 tests with one skip, and the deterministic ledger benchmark passed 70 of 70 cases. The new mobile Chromium advance test passed with its axe check. That browser run found ambiguous field labels in the existing payment test. The labels have been corrected and the combined acceptance check is pending. [Verification run](https://github.com/saifmodan2006/FinTessera/actions/runs/47691953691)
 - Bounded reconciliation adds ranked INR group proposals, explicit approver confirmation, exclusive claims, reconciliation evidence and release with a reason. Local TypeScript checking passed. Windows Application Control blocked SQLAlchemy's compiled extension during local pytest collection, so the full suite and PostgreSQL acceptance run on hosted Linux. [Grouped reconciliation](BANK-MATCH-BATCHES.md)
 - Dated month-end preparation collects a trial balance, balance sheet, period profit and loss, aged invoices, unapplied credits, bank and intake exceptions, and posted journal verification. It persists the packet at a human checkpoint and rechecks its fingerprint at review. The workflow supports manual starts and recurring schedules. [Close preparation](MONTH-END-PREPARATION.md)
+- Standalone XLSX imports now cover invoice drafts and open-item statements. CSV exports preserve integer minor units and escape formula-like text. Hosted Python, parser, and browser verification are pending for this branch. [Accounting workbooks](ACCOUNTING-WORKBOOKS.md)
 
 ## 0.6.0 developer preview
 

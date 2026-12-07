@@ -11,10 +11,10 @@ import uvicorn
 
 from .intake import MAX_UPLOAD, MEDIA, run_worker
 from .ledger import LedgerError
-from .spreadsheet import MEDIA as WORKBOOK_MEDIA
+from .spreadsheet import MEDIA as WORKBOOK_MEDIA, SCHEMAS as WORKBOOK_SCHEMAS
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-KINDS = MEDIA | {"fintessera-invoice-metadata", WORKBOOK_MEDIA}
+KINDS = MEDIA | {"fintessera-invoice-metadata", WORKBOOK_MEDIA} | set(WORKBOOK_SCHEMAS)
 
 
 @app.get("/health")
