@@ -58,6 +58,7 @@ test("cash flow and budget reports render posted evidence at tablet and mobile s
   expect((await axe()).violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("cash-flow-tablet.png"), fullPage: true });
 
+  await page.getByRole("button", { name: "Workspace menu" }).click();
   await page.getByRole("link", { name: "Planning", exact: true }).click();
   await page.getByLabel("Fiscal month").selectOption("4");
   await page.getByRole("button", { name: "Compare budget and actuals" }).click();
