@@ -75,6 +75,11 @@ def main():
     commands.add_parser("mcp", help="Start the read-only MCP server over stdio")
     mcp_http = commands.add_parser("mcp-http", help="Start read-only Streamable HTTP on loopback")
     mcp_http.add_argument("--port", type=int, choices=range(1024, 65536), metavar="1024–65535", default=8089)
+    mcp_remote = commands.add_parser("mcp-remote", help="Start read-only OAuth-protected Streamable HTTP over TLS")
+    mcp_remote.add_argument("--host", default="127.0.0.1")
+    mcp_remote.add_argument("--port", type=int, choices=range(1024, 65536), metavar="1024–65535", default=8090)
+    mcp_remote.add_argument("--certfile", type=Path, required=True)
+    mcp_remote.add_argument("--keyfile", type=Path, required=True)
     mcp_config = commands.add_parser("mcp-config", help="Print a synthetic-demo client configuration")
     mcp_config.add_argument("client", choices=client_config.CLIENTS)
     mcp_config.add_argument("--database", type=Path, default=Path("fintessera.db"))
@@ -211,6 +216,13 @@ def main():
             from .http_gateway import http_app
 
             uvicorn.run(http_app(args.port), host="127.0.0.1", port=args.port, proxy_headers=False)
+            return
+        if args.command == "mcp-remote":
+            from .remote_mcp import OAuthResource, remote_app
+
+            uvicorn.run(remote_app(OAuthResource.from_environment()), host=args.host, port=args.port,
+                        ssl_certfile=str(args.certfile), ssl_keyfile=str(args.keyfile),
+                        proxy_headers=False, access_log=False)
             return
         if args.command == "mcp-config":
             print(client_config.render(args.client, args.database, args.executable))

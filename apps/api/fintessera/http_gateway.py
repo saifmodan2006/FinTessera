@@ -14,10 +14,7 @@ from .db import database
 from .gateway import tools_for
 
 
-def http_app(port=8089, *, url=None):
-    _, sessions = database(url)
-    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
-    origins = {f"http://{host}" for host in hosts}
+def reader_application(sessions):
     mcp = FastMCP("FinTessera", stateless_http=True, json_response=True, max_request_body_size=128 * 1024,
                   transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
 
@@ -31,7 +28,14 @@ def http_app(port=8089, *, url=None):
             yield db, tenant
 
     tools_for(mcp, read)
-    application = mcp.streamable_http_app()
+    return mcp.streamable_http_app()
+
+
+def http_app(port=8089, *, url=None):
+    _, sessions = database(url)
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    origins = {f"http://{host}" for host in hosts}
+    application = reader_application(sessions)
 
     def principal(token):
         with sessions() as db:
