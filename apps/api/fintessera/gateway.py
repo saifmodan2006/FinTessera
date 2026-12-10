@@ -7,7 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from . import access, agents, assistant, cash_flow, fx, ledger, migration_verify, scheduler
+from . import access, agents, assistant, cash_flow, fx, ledger, migration_verify, planning, scheduler
 from .db import database
 from .connectors import capabilities
 from .evidence_graph import report_sources, trace
@@ -101,6 +101,18 @@ def tools_for(mcp, read, *, draft=None):
         """Read reconciled direct-method cash flow and journal classification exceptions."""
         with read() as (db, tenant):
             return cash_flow.statement(db, tenant, start, end, policy_version)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_budget_variance(budget: str, version: int, month: int | None = None) -> dict[str, Any]:
+        """Compare one saved budget version with posted actuals and the corresponding prior-year period."""
+        with read() as (db, tenant):
+            return planning.variance(db, tenant, budget, version, month)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_cash_forecast(request: planning.Forecast) -> dict[str, Any]:
+        """Project invoice receipts and payments using explicit scenario assumptions."""
+        with read() as (db, tenant):
+            return planning.forecast(db, tenant, request)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_chart_of_accounts() -> list[ChartAccount]:

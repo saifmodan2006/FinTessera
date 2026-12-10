@@ -100,15 +100,20 @@ def source_rows(db, tenant, start, end, cash):
     return rows
 
 
-def statement(db, tenant, start: date, end: date, version: int | None = None):
-    if start > end or (end - start).days > 365:
-        raise ledger.LedgerError("Select a cash flow window of up to 366 days")
+def select_policy(db, tenant, version):
     if version is None:
         policy = db.scalar(select(Policy).where(Policy.tenant == tenant).order_by(Policy.version.desc()).limit(1))
     else:
         policy = db.get(Policy, (tenant, version))
     if policy is None:
         raise ledger.LedgerError("Save a cash flow classification policy before running the report", 404)
+    return policy
+
+
+def statement(db, tenant, start: date, end: date, version: int | None = None):
+    if start > end or (end - start).days > 365:
+        raise ledger.LedgerError("Select a cash flow window of up to 366 days")
+    policy = select_policy(db, tenant, version)
     cash = set(policy.rules["cash_accounts"])
     mappings = policy.rules["account_activity"]
     overrides = policy.rules["journal_activity"]

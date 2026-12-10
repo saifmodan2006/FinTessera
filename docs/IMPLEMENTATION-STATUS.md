@@ -9,6 +9,7 @@
 - The opt-in remote MCP process adds HTTPS, resource discovery, per-request OAuth introspection, an exact resource audience, a company-bound read scope, peer limits and redacted access outcomes. Live provider and additional client verification, self-service identity administration and an independent security review remain open. The public release is v0.8.0. [Remote MCP guide](MCP-OAUTH.md)
 - Close schedules support calendar, fiscal, configured reporting and explicit custom windows. Execution persists the resolved dates and workflow version across restart, avoids duplicate packets, and stops for independent review. Schedules can be paused or resumed and surface deadline and calendar failures in the workspace. [Close scheduling](MONTH-END-PREPARATION.md#schedule-a-close)
 - The direct-method INR cash flow report uses versioned classification policies and reconciles opening cash, period movement and closing cash to journal evidence. Account mappings and transaction overrides are explicit. Transfers, reversals and unclassified movements remain visible. The report is exposed in the workspace, API, SDK, CLI and MCP. [Cash flow guide](CASH-FLOW.md)
+- Versioned annual and monthly account budgets compare against posted current and prior-year movements. Invoice-based cash forecasts support base, optimistic and conservative scenarios, with explicit receipt and supplier assumptions. Planning is available in the workspace, API and MCP. [Financial planning guide](FINANCIAL-PLANNING.md)
 
 ## 0.8.0 preview scope and verification
 

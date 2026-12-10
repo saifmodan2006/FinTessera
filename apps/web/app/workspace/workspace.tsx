@@ -17,11 +17,13 @@ import { GstComparison } from "./gst-ui";
 import { Agents, Integrations } from "./developer-ui";
 import { Documents, Reconciliation, RunReview } from "./workflow-ui";
 import { CashFlowWorkspace } from "./cash-flow";
+import { PlanningWorkspace } from "./planning";
 
 const NAV = [
   { name: "Overview", icon: LayoutGrid }, { name: "Documents", icon: FileText }, { name: "Invoices", icon: Wallet }, { name: "Foreign invoices", icon: Receipt },
   { name: "Bank reconciliation", icon: GitCompareArrows }, { name: "General ledger", icon: BookOpen },
   { name: "GST reconciliation", icon: Receipt }, { name: "Reports", icon: Activity }, { name: "Cash flow", icon: Wallet },
+  { name: "Planning", icon: Activity },
   { name: "Approvals", icon: ListChecks }, { name: "Exceptions", icon: Activity },
   { name: "Evidence", icon: ShieldCheck }, { name: "Agents", icon: CircleHelp }, { name: "Workflows", icon: Workflow }, { name: "Integrations", icon: Cable },
 ] as const;
@@ -281,6 +283,7 @@ function Books({ token, identity, companyPicker, switching, onExit, authError }:
             {view === "GST reconciliation" && <GstComparison api={api} />}
             {view === "Reports" && <Reports api={api} version={version} />}
             {view === "Cash flow" && <CashFlowWorkspace api={api} identity={identity} />}
+            {view === "Planning" && <PlanningWorkspace api={api} identity={identity} />}
             {view === "Exceptions" && <ExceptionInbox api={api} />}
             {view === "Approvals" && <Resource<Run[]> api={api} path="/runs" version={version}>
               {items => <RunTable items={items.filter(item => item.status === "pending" || item.status === "approved")} review={review} />}</Resource>}
@@ -307,6 +310,7 @@ const descriptions: Record<View, string> = {
   "GST reconciliation": "Compare normalized extracts and inspect mismatches.",
   Reports: "Review the trial balance, balance sheet, and profit and loss totals.",
   "Cash flow": "Review operating, investing and financing cash movements with journal evidence.",
+  Planning: "Compare budgets with posted balances and model upcoming invoice cash movements.",
   Exceptions: "See open bank, document, and approval items in one queue.",
   Approvals: "Review proposed entries before posting to the ledger.",
   Evidence: "Follow the audit history from preparation through verification.",

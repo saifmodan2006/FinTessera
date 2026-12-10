@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
-    migration_verify, oidc, organizations, scheduler, statements, subledger, workbook_reports, workflows,
+    migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -498,6 +498,23 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.get("/workflows/templates")
     def workflow_templates(actor: Actor):
         return workflows.TEMPLATES
+
+    @app.get("/planning/budgets")
+    def budget_versions(db: Db, actor: Actor):
+        return planning.budgets(db, actor.tenant)
+
+    @app.put("/planning/budgets/{slug}", status_code=201)
+    def save_budget(slug: Slug, data: planning.SaveBudget, db: Db, actor: Actor):
+        return planning.save(db, actor, slug, data)
+
+    @app.get("/planning/budgets/{slug}/{version}/variance")
+    def budget_variance(slug: Slug, version: Annotated[int, Field(ge=1)], db: Db, actor: Actor,
+                        month: Annotated[int, Query(ge=1, le=12)] | None = None):
+        return planning.variance(db, actor.tenant, slug, version, month)
+
+    @app.get("/planning/cash-forecast")
+    def cash_forecast(data: Annotated[planning.Forecast, Query()], db: Db, actor: Actor):
+        return planning.forecast(db, actor.tenant, data)
 
     @app.get("/workflows")
     def workflow_versions(db: Db, actor: Actor):
