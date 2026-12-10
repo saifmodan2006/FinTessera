@@ -316,9 +316,45 @@ def customer_close_scenario(api):
     assert checks["statements"][0]["difference_minor"] == 500
     assert checks["purchases"][0]["status"] == "review_required"
     assert checks["adjustments"][0]["simulation"]["profit_change"] == -1300
+    adjustment = prepare(path + "/close-adjustment?reference=GOLD-ACCRUAL", b"")
+    assert adjustment["status"] == "pending"
+    assert adjustment["evidence"]["close_snapshot_sha256"] == package["packet"]["snapshot_sha256"]
+    posted = post(adjustment)
+    trace = request(api, f"/journals/{posted['id']}/evidence-graph", token=READER)
+    assert any(edge["relation"] == "prepared_from" and edge["from"] == run["id"] for edge in trace["edges"])
+    assert request(api, path + "/close-package", token=READER)["status"] == "outdated"
+    adjusted = request(api, f"/reports?through={cutoff}", token=READER)
+    assert adjusted["debits"] == adjusted["credits"] == after["debits"] + 1300
     return {"customer_statement": statement, "purchase_exception": discrepancy, "exception_rows": len(exceptions),
             "close_sha256": package["review"]["snapshot_sha256"], "closing_debits_minor": after["debits"],
-            "close_supporting_checks": checks}
+            "close_supporting_checks": checks, "adjustment_journal": posted["id"],
+            "adjusted_debits_minor": adjusted["debits"]}
+
+
+def net_settlement_scenario(api):
+    journals = []
+    for label, lines in (
+        ("GOLD-PAYOUT-GROSS", [{"account": "1000", "debit": 12500}, {"account": "4000", "credit": 12500}]),
+        ("GOLD-PAYOUT-FEE", [{"account": "5000", "debit": 550}, {"account": "1000", "credit": 550}]),
+    ):
+        draft = request(api, "/runs", token=PREP, status=201, payload={
+            "reference": label, "proposal": {"booked": "2026-08-10", "memo": label, "lines": lines}})
+        path = f"/runs/{draft['id']}"
+        approval = request(api, path + "/approve", token=APPROVER, payload={"digest": draft["digest"]})
+        posted = request(api, path + "/execute", token=APPROVER, payload={"token": approval["token"]})
+        journals.append(posted["journal"]["id"])
+    request(api, "/bank/import", token=PREP, content_type="text/csv", status=201,
+            payload=b"reference,booked,amount,memo\nGOLD-PAYOUT,2026-08-10,119.50,Synthetic net payout\n")
+    query = "/bank/reconciliation-proposals?reference=gold-payout&date_window_days=0"
+    assert request(api, query, token=READER)["proposals"] == []
+    records = request(api, query + "&allow_mixed_sign=true", token=READER)["proposals"]
+    assert any(item["mixed_sign"] and item["cash_net_minor"] == 11950 and item["confirmable"] for item in records)
+    selection = {"bank_references": ["gold-payout"], "journal_ids": journals,
+                 "date_window_days": 0, "allow_mixed_sign": True}
+    batch = request(api, "/bank/match-batches", token=APPROVER, payload=selection, status=201)
+    assert batch["evidence"]["bank_net_minor"] == batch["evidence"]["cash_net_minor"] == 11950
+    request(api, "/bank/match-batches", token=APPROVER, payload=selection, status=409)
+    return batch["evidence"]
 
 
 def rehearse_database(compose):
@@ -439,6 +475,7 @@ def main():
             result["bank_reconciliation"] = reconciliation_scenario(api, compose)
         if args.preview:
             result["customer_close"] = customer_close_scenario(api)
+            result["net_settlement"] = net_settlement_scenario(api)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"Acceptance passed in {time.perf_counter() - started:.2f}s. Evidence: {args.output}")
