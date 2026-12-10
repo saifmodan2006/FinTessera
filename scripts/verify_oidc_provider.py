@@ -151,6 +151,7 @@ def check_remote(url, provider, context, certificate, private_key, metadata, use
             assert READ_SCOPE in claims.get("scope", "").split(), "Provider did not include the read scope"
             assert claims.get("iss") == ISSUER, "Provider did not include the configured issuer"
             assert str(claims.get("token_type", "")).lower() == "bearer", "Provider did not identify a bearer access token"
+            assert claims.get("sub"), "Provider did not include the bound user subject"
 
         async def inspect(name, company, token):
             headers = {"Authorization": "Bearer " + token}
@@ -167,6 +168,7 @@ def check_remote(url, provider, context, certificate, private_key, metadata, use
             await asyncio.gather(*(inspect(name, company, tokens[name]) for name, company in users.items()))
 
         asyncio.run(both())
+        print("Official Python SDK completed concurrent TLS reads in two company scopes.", flush=True)
         first = next(iter(users))
         inspect_cli(certificate, tokens[first], users[first])
     finally:
@@ -194,7 +196,7 @@ def verify(scratch):
         "realm": "fintessera-fixture", "enabled": True, "sslRequired": "all",
         "clients": [
             {**registration, "clientId": CLIENT, "secret": client_secret},
-            {**registration, "clientId": MCP_CLIENT, "secret": mcp_secret, "defaultClientScopes": [],
+            {**registration, "clientId": MCP_CLIENT, "secret": mcp_secret, "defaultClientScopes": ["basic"],
              "optionalClientScopes": [READ_SCOPE]},
             {**registration, "clientId": MCP_INTROSPECTION, "secret": introspection_secret, "standardFlowEnabled": False},
         ],
