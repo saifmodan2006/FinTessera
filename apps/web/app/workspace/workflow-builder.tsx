@@ -15,7 +15,7 @@ const NAMES = {
 };
 type NodeKind = Exclude<keyof typeof NAMES, "scheduler_failure">;
 type Node = { kind: NodeKind; proposal?: unknown; balanced_next?: number; unbalanced_next?: number; agent?: string;
-  period_start?: string; period_end?: string };
+  period_start?: string; period_end?: string; evidence?: unknown };
 type Definition = { title: string; nodes: Node[] };
 type Version = Definition & { slug: string; version: number };
 type Execution = { id: string; slug: string; version: number; owner: string; status: string; checkpoint: number;
@@ -25,7 +25,9 @@ type Schedule = {id: string; slug: string; version: number; owner: string; every
 type CloseExport = {
   status: string;
   packet: { company: string; period_start: string; period_end: string; snapshot_sha256: string;
-    exceptions: Record<string, number>; manual_review: string[]; period_profit_and_loss: Record<string, number> };
+    exceptions: Record<string, number>; manual_review: string[]; period_profit_and_loss: Record<string, number>;
+    supporting_checks?: { adjustments: {reference: string; explanation: string; problem: string | null;
+      simulation: {profit_change: number} | null}[] } };
 };
 
 export function WorkflowBuilder({ api, identity }: { api: Api; identity: WorkspaceIdentity }) {
@@ -40,6 +42,7 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
   const [add, setAdd] = useState<NodeKind>("trial_balance");
   const [agent, setAgent] = useState("audit");
   const [closeMonth, setCloseMonth] = useState("");
+  const [closeEvidence, setCloseEvidence] = useState("");
   const [packetId, setPacketId] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
@@ -51,6 +54,7 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
     setSlug(id);
     setTitle(next.title);
     setNodes(next.nodes);
+    setCloseEvidence("");
     setVersion(revision);
   }
 
@@ -72,7 +76,17 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
       }
       const [year, month] = closeMonth.split("-").map(Number);
       const endDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-      setNodes([{kind: add, period_start: `${closeMonth}-01`, period_end: `${closeMonth}-${endDay}`},
+      let evidence: unknown;
+      if (closeEvidence.trim()) {
+        try {
+          evidence = JSON.parse(closeEvidence);
+          if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) throw new Error();
+        } catch {
+          setError("Enter a JSON object containing normalized close evidence.");
+          return;
+        }
+      }
+      setNodes([{kind: add, period_start: `${closeMonth}-01`, period_end: `${closeMonth}-${endDay}`, evidence},
         {kind: "human_review"}]);
       return;
     }
@@ -116,6 +130,8 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
         <ol className="workflow-steps">
           {nodes.map((node, i) => <li key={i}><strong>{NAMES[node.kind]}</strong>
             {node.period_start && <p>{node.period_start} to {node.period_end}</p>}
+            {node.evidence !== undefined && <details><summary>Supporting evidence inputs</summary>
+              <pre>{JSON.stringify(node.evidence, null, 2)}</pre></details>}
             {node.kind === "branch" && <p>Balanced → {node.balanced_next} · Unbalanced → {node.unbalanced_next}</p>}
             {node.agent && <p>{node.agent.replaceAll("-", " ")}</p>}<span className="actions">
             <button type="button" className="button" aria-label={"Move step " + (i + 1) + " up"} disabled={i === 0} onClick={() => move(i, -1)}>Up</button>
@@ -126,9 +142,14 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
         <label>Step type<select value={add} onChange={event => setAdd(event.target.value as NodeKind)}>
           {Object.entries(NAMES).filter(([key]) => key !== "scheduler_failure").map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select></label>
-        {add === "month_end_packet" && <label>Accounting month
+        {add === "month_end_packet" && <><label>Accounting month
           <input type="month" value={closeMonth} onChange={event => setCloseMonth(event.target.value)} />
-        </label>}
+        </label><label>Supporting evidence JSON (optional)
+          <textarea rows={4} value={closeEvidence} onChange={event => setCloseEvidence(event.target.value)}
+            aria-describedby="close-evidence-format" />
+        </label>
+          <p id="close-evidence-format">Use normalized expected invoices, statements, purchase records and adjustment proposals.</p>
+        </>}
         {add === "accounting_check" && <Resource<{id:string; purpose:string}[]> api={api} path="/agents" version={0}>
           {items => <label>Accounting check<select value={agent} onChange={event => setAgent(event.target.value)}>
             {items.map(item => <option key={item.id} value={item.id}>{item.purpose}</option>)}
@@ -207,6 +228,18 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
                 <dl className="details">{Object.entries(packageData.packet.exceptions).map(([name, count]) =>
                   <div key={name}><dt>{human(name)}</dt><dd>{count}</dd></div>)}</dl>
                 <p>Independent review covers {packageData.packet.manual_review.join(", ").toLowerCase()}.</p>
+                {packageData.packet.supporting_checks?.adjustments.map(adjustment => <div key={adjustment.reference}>
+                  <h4>{adjustment.reference}</h4><p>{adjustment.explanation}</p>
+                  {adjustment.simulation && <p>Profit change {money(adjustment.simulation.profit_change)}</p>}
+                  {adjustment.problem && <p>{adjustment.problem}</p>}
+                  {editable && (isOwner || packageData.status === "completed") &&
+                    ["awaiting_review", "completed"].includes(packageData.status) && adjustment.simulation &&
+                    <button type="button" className="button" disabled={busy} onClick={() => perform(async () => {
+                      const query = new URLSearchParams({reference: adjustment.reference});
+                      await api(path + "/close-adjustment?" + query, {method: "POST"});
+                      return "Adjustment draft saved. Open Approvals for independent review.";
+                    })}>Prepare adjustment draft</button>}
+                </div>)}
                 <button type="button" className="button" onClick={() => {
                   const url = URL.createObjectURL(new Blob([JSON.stringify(packageData, null, 2)], {type: "application/json"}));
                   const link = document.createElement("a");

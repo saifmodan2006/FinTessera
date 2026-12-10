@@ -24,6 +24,12 @@ def trace(db, tenant, journal_id):
     edges = [{"from": "source", "to": run.id, "relation": "supports"},
              {"from": run.id, "to": journal_id, "relation": "posted_as"},
              {"from": journal_id, "to": "verification", "relation": "checked_by"}]
+    if run.evidence.get("kind") == "close_adjustment":
+        workflow = run.evidence["workflow_run"]
+        nodes.append({"id": workflow, "kind": "close_package", "label": "Month-end preparation",
+                      "detail": {"snapshot_sha256": run.evidence["close_snapshot_sha256"],
+                                 "package_path": f"/workflow-runs/{workflow}/close-package"}})
+        edges.append({"from": workflow, "to": run.id, "relation": "prepared_from"})
     if review_id := run.evidence.get("review_id"):
         observed = run.evidence.get("observations", {}).get("fields", {})
         nodes.append({"id": review_id, "kind": "document_review", "label": "Reviewed source document",

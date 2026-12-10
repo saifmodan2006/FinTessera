@@ -187,6 +187,14 @@ def validate_posting_inputs(db, run, proposal):
     validate(db, run.tenant, proposal)
     validate_posting(db, run, proposal)
     validate_credit(db, run, proposal)
+    if run.evidence.get("kind") == "close_adjustment":
+        from .workflows import close_package, get_run as get_workflow_run
+
+        workflow_run = get_workflow_run(db, run.tenant, run.evidence["workflow_run"])
+        package = close_package(db, run.tenant, workflow_run)
+        if (package["status"] not in ("awaiting_review", "completed")
+                or package["packet"]["snapshot_sha256"] != run.evidence["close_snapshot_sha256"]):
+            raise LedgerError("The adjustment's close snapshot is outdated. Prepare a new draft for review", 409)
     if run.reversal_of and journal_claimed(db, run.tenant, run.reversal_of):
         raise LedgerError("Release the bank reconciliation before reversing this journal", 409)
 

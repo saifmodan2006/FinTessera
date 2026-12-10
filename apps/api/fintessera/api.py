@@ -493,6 +493,11 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         run = workflows.get_run(db, actor.tenant, str(run_id))
         return workflows.close_package(db, actor.tenant, run)
 
+    @app.post("/workflow-runs/{run_id}/close-adjustment", status_code=201)
+    def prepare_close_adjustment(run_id: UUID, reference: Reference, db: Db, actor: Actor):
+        draft = workflows.prepare_close_adjustment(db, actor, str(run_id), reference)
+        return run_info(draft)
+
     @app.post("/workflow-runs/{run_id}/advance")
     def advance_workflow(run_id: UUID, data: workflows.Step, db: Db, actor: Actor):
         return workflows.advance(db, actor, str(run_id), data.checkpoint)

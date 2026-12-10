@@ -3,25 +3,62 @@
 from calendar import monthrange
 from datetime import date, timedelta
 from hashlib import sha256
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from sqlalchemy import and_, select
 
-from . import credits, ledger, subledger
+from . import credits, ledger, procurement, statements, subledger
 from .bank_feed import GroupedMatch
 from .bank_reconciliation import BankClaim
 from .intake import DocumentReview
 from .models import BankRow, Journal, Line, Period, Run, Workspace
-from .schemas import Input, PostingDate
+from .schemas import Input, PostingDate, Proposal, Reference
+from .statements import Statement
 
 DETAIL_LIMIT = 100
+
+
+class ExpectedInvoice(Input):
+    direction: subledger.InvoiceDirection
+    party: Reference
+    number: Reference
+    booked: PostingDate
+
+    def key(self):
+        return self.direction, self.party.casefold(), self.number.casefold(), self.booked.isoformat()
+
+
+class Adjustment(Input):
+    reference: Reference
+    explanation: Annotated[str, Field(min_length=1, max_length=300)]
+    proposal: Proposal
+
+
+class CloseEvidence(Input):
+    expected_invoices: Annotated[list[ExpectedInvoice], Field(max_length=100)] = Field(default_factory=list)
+    statements: Annotated[list[Statement], Field(max_length=12)] = Field(default_factory=list)
+    purchases: Annotated[list[procurement.PurchaseMatch], Field(max_length=12)] = Field(default_factory=list)
+    adjustments: Annotated[list[Adjustment], Field(max_length=12)] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def unique_sources(self):
+        for name, keys in (
+            ("invoice", [row.key()[:3] for row in self.expected_invoices]),
+            ("statement", [(row.direction, row.party.casefold()) for row in self.statements]),
+            ("purchase", [(row.supplier.casefold(), row.order.casefold()) for row in self.purchases]),
+            ("adjustment", [row.reference.casefold() for row in self.adjustments]),
+        ):
+            if len(keys) != len(set(keys)):
+                raise ValueError(f"Duplicate {name} evidence")
+        return self
 
 
 class ClosePacket(Input):
     kind: Literal["month_end_packet"]
     period_start: PostingDate
     period_end: PostingDate
+    evidence: CloseEvidence | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def complete_month(self):
@@ -29,6 +66,13 @@ class ClosePacket(Input):
         if (self.period_start == date.min or self.period_start.day != 1
                 or self.period_end != self.period_start.replace(day=last)):
             raise ValueError("Select the first and last days of one calendar month")
+        if self.evidence is not None:
+            dates = [row.booked for row in self.evidence.expected_invoices]
+            dates.extend(row.proposal.booked for row in self.evidence.adjustments)
+            if any(not self.period_start <= day <= self.period_end for day in dates):
+                raise ValueError("Expected invoices and proposed adjustments must belong to the selected month")
+            if any(row.as_of != self.period_end for row in self.evidence.statements):
+                raise ValueError("Statement cutoffs must match the close date")
         return self
 
 
@@ -162,5 +206,74 @@ def collect(db, tenant, node, *, require_open=True):
         "manual_review": ["Source completeness", "Supplier and customer statements",
                           "Three-way purchase matching", "Adjustments and tax treatment"],
     }
+    if node.evidence is not None:
+        checks, counts, pending = supporting_checks(db, tenant, node, eligible)
+        result.update(format="fintessera.close-preparation/v2", supporting_checks=checks,
+                      exceptions={**result["exceptions"], **counts}, manual_review=pending)
     snapshot = ledger.digest([result, ledger.digest(register)])
     return result | {"snapshot_sha256": snapshot}
+
+
+def supporting_checks(db, tenant, node, eligible):
+    evidence = node.evidence
+    start, cutoff = node.period_start, node.period_end
+    wanted = {row.key(): row for row in evidence.expected_invoices}
+    posted = {}
+    if wanted:
+        query = subledger.invoice_rows(tenant, cutoff)
+        for run, journal_id, booked, _ in db.execute(query.execution_options(yield_per=200)):
+            fields = run.evidence["fields"]
+            key = (fields["direction"], fields["party"].casefold(), fields["number"].casefold(), booked.isoformat())
+            if key in wanted:
+                posted[key] = journal_id
+    completeness = [
+        row.model_dump(mode="json") | {"status": "posted" if key in posted else "missing", "journal_id": posted.get(key)}
+        for key, row in wanted.items()
+    ]
+    comparison = [statements.reconcile(db, tenant, row).model_dump(mode="json") for row in evidence.statements]
+    purchases = [procurement.compare(row) for row in evidence.purchases]
+    adjustments = []
+    for row in evidence.adjustments:
+        preview = None
+        problem = "Accounting period is unavailable"
+        if eligible:
+            try:
+                preview = ledger.simulate(db, tenant, row.proposal)
+                problem = None
+            except ledger.LedgerError as error:
+                problem = str(error)
+        adjustments.append(row.model_dump(mode="json") | {"simulation": preview, "problem": problem})
+    duplicates, duplicate_count = possible_duplicate_documents(db, tenant, start, cutoff)
+    checks = {"evidence_sha256": ledger.digest(evidence.model_dump(mode="json")),
+              "expected_invoices": completeness, "statements": comparison, "purchases": purchases,
+              "adjustments": adjustments, "possible_duplicate_documents": duplicates}
+    counts = {"missing_expected_invoices": sum(row["status"] == "missing" for row in completeness),
+              "statement_discrepancies": sum(row["needs_review"] for row in comparison),
+              "purchase_discrepancies": sum(row["status"] != "matched" for row in purchases),
+              "possible_duplicate_document_groups": duplicate_count,
+              "adjustments_for_review": len(adjustments)}
+    manual = ["Source completeness beyond supplied manifest", "Fixed assets", "Inventory", "Tax treatment"]
+    for side, category in (("purchase", "Supplier statements"), ("sale", "Customer statements")):
+        if not any(row.direction == side for row in evidence.statements):
+            manual.append(category)
+    if not evidence.purchases:
+        manual.append("Three-way purchase matching")
+    return checks, counts, manual
+
+
+def possible_duplicate_documents(db, tenant, start, cutoff):
+    query = (select(DocumentReview.id, DocumentReview.sha256, DocumentReview.extraction)
+             .where(DocumentReview.tenant == tenant).order_by(DocumentReview.id))
+    groups = {}
+    for identifier, fingerprint, extract in db.execute(query.execution_options(yield_per=200)):
+        fields = extract.get("fields", {})
+        number, booked, total = (fields.get(name, {}).get("value") for name in ("number", "booked", "total"))
+        if not all(isinstance(value, str) and value for value in (number, booked, total)):
+            continue
+        if not start.isoformat() <= booked <= cutoff.isoformat():
+            continue
+        groups.setdefault((number.casefold(), booked, total), []).append({"id": identifier, "sha256": fingerprint})
+    duplicates = [{"number": number, "booked": booked, "total": total, "document_count": len(sources),
+                   "sources": sources[:DETAIL_LIMIT]}
+                  for (number, booked, total), sources in sorted(groups.items()) if len(sources) > 1]
+    return duplicates[:DETAIL_LIMIT], len(duplicates)

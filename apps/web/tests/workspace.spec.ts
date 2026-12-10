@@ -72,6 +72,9 @@ test("prepares and downloads a dated close packet on mobile", async ({ page }, t
   await page.getByLabel("Workflow title").fill("Browser July close");
   await page.getByLabel("Step type").selectOption("month_end_packet");
   await page.getByLabel("Accounting month").fill("2026-07");
+  await page.getByLabel("Supporting evidence JSON (optional)").fill(JSON.stringify({
+    expected_invoices: [{ direction: "sale", party: "Browser Customer", number: "BROWSER-MISSING", booked: "2026-07-31" }],
+  }));
   await page.getByRole("button", { name: "Add step", exact: true }).click();
   await page.getByRole("button", { name: "Save version" }).click();
   const version = page.getByRole("region", { name: "Saved versions" }).getByRole("listitem").filter({ hasText: identifier });
@@ -82,6 +85,7 @@ test("prepares and downloads a dated close packet on mobile", async ({ page }, t
   const close = page.getByRole("region", { name: "Close preparation package" });
   await expect(close.getByRole("heading")).toContainText("2026-07-31");
   await expect(close.getByText("Awaiting review", { exact: true })).toBeVisible();
+  await expect(close.getByText("Missing expected invoices", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const audit = await new AxeBuilder({ page }).include("#main-content")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
@@ -93,6 +97,7 @@ test("prepares and downloads a dated close packet on mobile", async ({ page }, t
   const packet = JSON.parse(await readFile(await download.path(), "utf8"));
   expect(packet.packet.trial_balance.debits).toBe(packet.packet.trial_balance.credits);
   expect(packet.packet.snapshot_sha256).toMatch(/^[a-f0-9]{64}$/);
+  expect(packet.packet.supporting_checks.expected_invoices[0].status).toBe("missing");
 });
 
 test("desktop, tablet and mobile layouts with accessibility checks", async ({ page }, testInfo) => {
