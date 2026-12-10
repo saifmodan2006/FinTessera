@@ -14,6 +14,7 @@ from .bank_reconciliation import BankClaim
 from .intake import DocumentReview
 from .models import BankRow, Journal, Line, Period, Run, Workspace
 from .schemas import Input, PostingDate, Proposal, Reference
+from .statements import Statement
 
 DETAIL_LIMIT = 100
 
@@ -36,7 +37,7 @@ class Adjustment(Input):
 
 class CloseEvidence(Input):
     expected_invoices: Annotated[list[ExpectedInvoice], Field(max_length=100)] = Field(default_factory=list)
-    statements: Annotated[list[statements.Statement], Field(max_length=12)] = Field(default_factory=list)
+    statements: Annotated[list[Statement], Field(max_length=12)] = Field(default_factory=list)
     purchases: Annotated[list[procurement.PurchaseMatch], Field(max_length=12)] = Field(default_factory=list)
     adjustments: Annotated[list[Adjustment], Field(max_length=12)] = Field(default_factory=list)
 
