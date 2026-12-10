@@ -82,7 +82,7 @@ def test_remote_resource_discovery_and_concurrent_company_reads(url, monkeypatch
                         await session.initialize()
                         assert sid() is None
                         tools = (await session.list_tools()).tools
-                        assert len(tools) == 29 and all(tool.annotations.readOnlyHint for tool in tools)
+                        assert len(tools) == 30 and all(tool.annotations.readOnlyHint for tool in tools)
                         result = await session.call_tool("list_companies", {})
                         assert not result.isError
                         assert [row["name"] for row in result.structuredContent["result"]] == [f"Company {label}"]

@@ -7,7 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from . import access, agents, assistant, cash_flow, fixed_assets, fx, ledger, migration_verify, planning, scheduler
+from . import access, agents, assistant, cash_flow, fixed_assets, fx, inventory, ledger, migration_verify, planning, scheduler
 from .db import database
 from .connectors import capabilities
 from .evidence_graph import report_sources, trace
@@ -113,6 +113,12 @@ def tools_for(mcp, read, *, draft=None):
         """Read a company's asset policy, depreciation schedule and posted evidence."""
         with read() as (db, tenant):
             return fixed_assets.asset_schedule(db, tenant, str(asset_id), through)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_inventory_valuation(through: date, sku: inventory.Code | None = None) -> dict[str, Any]:
+        """Read posted moving-average inventory, warehouse quantities and ledger reconciliation."""
+        with read() as (db, tenant):
+            return inventory.report(db, tenant, through, sku)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_budget_variance(budget: str, version: int, month: int | None = None) -> dict[str, Any]:

@@ -20,6 +20,7 @@ import { CashFlowWorkspace } from "./cash-flow";
 import { PlanningWorkspace } from "./planning";
 import { OrganizationWorkspace } from "./organization";
 import { FixedAssets } from "./fixed-assets";
+import { Inventory } from "./inventory";
 
 const NAV = [
   { name: "Overview", icon: LayoutGrid }, { name: "Documents", icon: FileText }, { name: "Invoices", icon: Wallet }, { name: "Foreign invoices", icon: Receipt },
@@ -27,6 +28,7 @@ const NAV = [
   { name: "GST reconciliation", icon: Receipt }, { name: "Reports", icon: Activity }, { name: "Cash flow", icon: Wallet },
   { name: "Planning", icon: Activity },
   { name: "Fixed assets", icon: BookOpen },
+  { name: "Inventory", icon: LayoutGrid },
   { name: "Approvals", icon: ListChecks }, { name: "Exceptions", icon: Activity },
   { name: "Evidence", icon: ShieldCheck }, { name: "Agents", icon: CircleHelp }, { name: "Workflows", icon: Workflow }, { name: "Integrations", icon: Cable },
   { name: "Organization", icon: ShieldCheck },
@@ -292,6 +294,7 @@ function Books({ token, identity, companyPicker, switching, canManage, onExit, a
             {view === "Cash flow" && <CashFlowWorkspace api={api} identity={identity} />}
             {view === "Planning" && <PlanningWorkspace api={api} identity={identity} />}
             {view === "Fixed assets" && <FixedAssets api={api} identity={identity} />}
+            {view === "Inventory" && <Inventory api={api} identity={identity} />}
             {view === "Organization" && canManage && <OrganizationWorkspace api={api} />}
             {view === "Exceptions" && <ExceptionInbox api={api} />}
             {view === "Approvals" && <Resource<Run[]> api={api} path="/runs" version={version}>
@@ -321,6 +324,7 @@ const descriptions: Record<View, string> = {
   "Cash flow": "Review operating, investing and financing cash movements with journal evidence.",
   Planning: "Compare budgets with posted balances and model upcoming invoice cash movements.",
   "Fixed assets": "Track capitalization, depreciation, and carrying values against the ledger.",
+  Inventory: "Review warehouse quantities, moving-average valuation and cost of goods sold.",
   Organization: "Manage client read access and review organization changes.",
   Exceptions: "See open bank, document, and approval items in one queue.",
   Approvals: "Review proposed entries before posting to the ledger.",

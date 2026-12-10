@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
-    fixed_assets, migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
+    fixed_assets, inventory, migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -210,6 +210,30 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.post("/assets/{asset_id}/drafts", status_code=201)
     def prepare_asset(asset_id: UUID, data: fixed_assets.Booking, db: Db, actor: Actor):
         return run_info(fixed_assets.prepare(db, actor, str(asset_id), data))
+
+    @app.get("/inventory/catalog")
+    def inventory_catalog(db: Db, actor: Actor):
+        return inventory.catalog(db, actor.tenant)
+
+    @app.post("/inventory/products", status_code=201)
+    def create_product(data: inventory.ProductInput, db: Db, actor: Actor):
+        return inventory.save_product(db, actor, data)
+
+    @app.post("/inventory/warehouses", status_code=201)
+    def create_warehouse(data: inventory.WarehouseInput, db: Db, actor: Actor):
+        return inventory.save_warehouse(db, actor, data)
+
+    @app.get("/inventory")
+    def inventory_report(db: Db, actor: Actor, through: date, sku: inventory.Code | None = None):
+        return inventory.report(db, actor.tenant, through, sku)
+
+    @app.post("/inventory/products/{sku}/drafts", status_code=201)
+    def prepare_stock_movement(sku: inventory.Code, data: inventory.Movement, db: Db, actor: Actor):
+        return run_info(inventory.prepare(db, actor, sku, data))
+
+    @app.post("/inventory/products/{sku}/transfers", status_code=201)
+    def transfer_stock(sku: inventory.Code, data: inventory.TransferInput, db: Db, actor: Actor):
+        return inventory.transfer(db, actor, sku, data)
 
     @app.get("/reports/evidence")
     def report_evidence(db: Db, actor: Actor, through: date | None = None):
