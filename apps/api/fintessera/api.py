@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import (
-    access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
+    access, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
     migration_verify, oidc, organizations, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
@@ -177,6 +177,19 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.get("/reports/evidence")
     def report_evidence(db: Db, actor: Actor, through: date | None = None):
         return evidence_graph.report_sources(db, actor.tenant, through)
+
+    @app.get("/reports/cash-flow/policies")
+    def cash_flow_policies(db: Db, actor: Actor):
+        return cash_flow.history(db, actor.tenant)
+
+    @app.put("/reports/cash-flow/policies", status_code=201)
+    def save_cash_flow_policy(data: cash_flow.SavePolicy, db: Db, actor: Actor):
+        return cash_flow.save(db, actor, data)
+
+    @app.get("/reports/cash-flow")
+    def cash_flow_report(db: Db, actor: Actor, start: date, end: date,
+                         policy_version: Annotated[int, Query(ge=1)] | None = None):
+        return cash_flow.statement(db, actor.tenant, start, end, policy_version)
 
     @app.post("/migration/verify")
     def verify_migration(data: migration_verify.Comparison, actor: Actor):

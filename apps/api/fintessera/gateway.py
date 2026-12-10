@@ -7,7 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from . import access, agents, assistant, fx, ledger, migration_verify, scheduler
+from . import access, agents, assistant, cash_flow, fx, ledger, migration_verify, scheduler
 from .db import database
 from .connectors import capabilities
 from .evidence_graph import report_sources, trace
@@ -95,6 +95,12 @@ def tools_for(mcp, read, *, draft=None):
         """Return report balances and a bounded set of contributing journal lines."""
         with read() as (db, tenant):
             return report_sources(db, tenant, through)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_cash_flow(start: date, end: date, policy_version: int | None = None) -> dict[str, Any]:
+        """Read reconciled direct-method cash flow and journal classification exceptions."""
+        with read() as (db, tenant):
+            return cash_flow.statement(db, tenant, start, end, policy_version)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_chart_of_accounts() -> list[ChartAccount]:

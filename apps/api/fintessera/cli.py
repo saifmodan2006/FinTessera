@@ -47,6 +47,10 @@ def main():
     doctor.add_argument("--skills-root", type=Path, default=Path("skills"))
     doctor.add_argument("--check-erpnext", action="store_true", help="Probe the configured ERPNext reader")
     commands.add_parser("reports", help="Read the trial balance and statements")
+    cash_flow = commands.add_parser("cash-flow", help="Read the direct-method cash flow statement")
+    cash_flow.add_argument("--start", type=date.fromisoformat, required=True)
+    cash_flow.add_argument("--end", type=date.fromisoformat, required=True)
+    cash_flow.add_argument("--policy-version", type=int)
     commands.add_parser("invoices", help="Read posted invoice balances")
     commands.add_parser("workflows", help="List saved workflow versions")
     commands.add_parser("exceptions", help="List open items for human review")
@@ -344,6 +348,13 @@ def request(args):
               "invoices": "/invoices", "workflows": "/workflows", "exceptions": "/exceptions"}
     timeout = 65 if args.command == "assistant" and args.action == "plan" else 25 if args.command == "collect-local-documents" else 10
     with httpx.Client(base_url=api, headers=headers, timeout=timeout, trust_env=False) as client:
+        if args.command == "cash-flow":
+            params = {"start": args.start.isoformat(), "end": args.end.isoformat()}
+            if args.policy_version is not None:
+                params["policy_version"] = args.policy_version
+            response = client.get("/reports/cash-flow", params=params)
+            response.raise_for_status()
+            return response.json()
         if args.command == "collect-local-documents":
             from .folder_intake import collect
             return collect(client, args.folder, args.limit)
