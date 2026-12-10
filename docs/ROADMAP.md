@@ -2,6 +2,8 @@
 
 The 0.7.0 developer preview adds approval-controlled INR credits, dated close preparation, grouped bank reconciliation, standalone workbook automation, and native self-hosted n8n integration. [Public downloads](https://github.com/saifmodan2006/FinTessera/releases) · [Implementation evidence](IMPLEMENTATION-STATUS.md)
 
+The 0.8.0 developer preview runs statement and purchase checks inside dated close packets, supports approval-controlled adjustment drafts, and reconciles mixed-sign INR groups. The close package is readable through both supported MCP transports and the native n8n node. [0.8.0 release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.8.0)
+
 ## Next verification milestones
 
 - Run the populated ERPNext verifier in an authorized disposable company and verify TallyPrime against reviewed exports from a licensed installation. [ERPNext issue](https://github.com/saifmodan2006/FinTessera/issues/11)
