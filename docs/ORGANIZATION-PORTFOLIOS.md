@@ -34,4 +34,15 @@ fintessera invitation issue WORKSPACE_ID example-reviewer --role reviewer
 fintessera invitation revoke WORKSPACE_ID example-reviewer
 ```
 
-Self-service organization administration, organization-wide identity providers, and consolidation remain outside this portfolio preview.
+## Delegate organization administration
+
+The database operator can delegate management of read grants to an enabled member with the company administrator role.
+
+```sh
+fintessera organization delegate-admin WORKSPACE_ID example-administrator
+fintessera organization revoke-admin WORKSPACE_ID example-administrator
+```
+
+The member can open **Organization** to view company names, grant or revoke other members' client reads, and inspect organization audit history. Delegation grants administrative metadata access. Accountant, approval and posting permissions still follow the existing company membership. The administrator's own financial access uses independent grants.
+
+Organization-wide service identities, delegated client onboarding, delegated invitations and consolidation remain open.

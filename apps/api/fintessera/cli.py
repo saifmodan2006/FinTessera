@@ -111,6 +111,10 @@ def main():
         grant.add_argument("home", type=valid_uuid)
         grant.add_argument("username")
         grant.add_argument("company", type=valid_uuid)
+    for operation in ("delegate-admin", "revoke-admin"):
+        delegate = organization_commands.add_parser(operation)
+        delegate.add_argument("home", type=valid_uuid)
+        delegate.add_argument("username")
     member = commands.add_parser("member", help="Manage members as the local database operator")
     member.add_argument("operation", choices=["enroll", "reset", "disable", "revoke", "api", "draft-api"])
     member.add_argument("workspace", type=valid_uuid)
@@ -278,6 +282,8 @@ def main():
                     result = organizations.history(db, args.organization)
                 elif args.operation == "timezone":
                     result = organizations.configure_timezone(db, args.organization, args.timezone)
+                elif args.operation in ("delegate-admin", "revoke-admin"):
+                    result = organizations.delegate(db, args.home, args.username, enable=args.operation == "delegate-admin")
                 else:
                     result = organizations.change_read_grant(db, args.home, args.username, args.company,
                                                              enable=args.operation == "grant-read")

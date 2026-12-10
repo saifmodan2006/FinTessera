@@ -18,6 +18,7 @@ import { Agents, Integrations } from "./developer-ui";
 import { Documents, Reconciliation, RunReview } from "./workflow-ui";
 import { CashFlowWorkspace } from "./cash-flow";
 import { PlanningWorkspace } from "./planning";
+import { OrganizationWorkspace } from "./organization";
 
 const NAV = [
   { name: "Overview", icon: LayoutGrid }, { name: "Documents", icon: FileText }, { name: "Invoices", icon: Wallet }, { name: "Foreign invoices", icon: Receipt },
@@ -26,6 +27,7 @@ const NAV = [
   { name: "Planning", icon: Activity },
   { name: "Approvals", icon: ListChecks }, { name: "Exceptions", icon: Activity },
   { name: "Evidence", icon: ShieldCheck }, { name: "Agents", icon: CircleHelp }, { name: "Workflows", icon: Workflow }, { name: "Integrations", icon: Cable },
+  { name: "Organization", icon: ShieldCheck },
 ] as const;
 type View = typeof NAV[number]["name"];
 const key = (name: View) => name.toLowerCase().replaceAll(" ", "-");
@@ -100,6 +102,7 @@ export default function Workspace({ demo, oidcFailed }: { demo: boolean; oidcFai
   }
 
   if (token && identity) return <Books key={`${token}:${identity.id}`} token={token} identity={identity} switching={switching}
+    canManage={portfolio?.can_manage === true && identity.id === portfolio.home}
     companyPicker={portfolio && portfolio.companies.length > 1 && <div className="company-switch">
       <label htmlFor="active-company">Company</label>
       <select id="active-company" value={identity.id} disabled={switching}
@@ -196,7 +199,7 @@ export default function Workspace({ demo, oidcFailed }: { demo: boolean; oidcFai
         <button className="button primary" disabled={!!token}>{token ? "Connecting…" : "Open workspace"} <ArrowRight size={16} aria-hidden /></button>
       </form>
       <details>
-        <summary>Accept a company invitation</summary>
+        <summary className="disclosure-summary">Accept a company invitation</summary>
         <form onSubmit={acceptInvitation}>
           <label htmlFor="company-invitation">Invitation code</label>
           <input id="company-invitation" name="invitation" type="password" required minLength={43} maxLength={43} autoComplete="off" />
@@ -211,8 +214,9 @@ export default function Workspace({ demo, oidcFailed }: { demo: boolean; oidcFai
   </main>;
 }
 
-function Books({ token, identity, companyPicker, switching, onExit, authError }: {
-  token: string; identity: WorkspaceIdentity; companyPicker: ReactNode; switching: boolean; onExit: () => void; authError: string;
+function Books({ token, identity, companyPicker, switching, canManage, onExit, authError }: {
+  token: string; identity: WorkspaceIdentity; companyPicker: ReactNode; switching: boolean; canManage: boolean;
+  onExit: () => void; authError: string;
 }) {
   const [view, setView] = useState<View>("Overview");
   const [navOpen, setNavOpen] = useState(false);
@@ -220,17 +224,18 @@ function Books({ token, identity, companyPicker, switching, onExit, authError }:
   const [version, setVersion] = useState(0);
   const company = identity.portfolio_view ? identity.id : undefined;
   const api = useMemo(() => requestFor(token, company), [token, company]);
+  const sections = useMemo(() => NAV.filter(item => item.name !== "Organization" || canManage), [canManage]);
   function go(v: View) { setRun(undefined); setView(v); setNavOpen(false); }
   useEffect(() => {
     const read = () => {
-      const next = NAV.find(n => key(n.name) === location.hash.slice(1));
+      const next = sections.find(n => key(n.name) === location.hash.slice(1));
       setView(next?.name ?? "Overview");
       setRun(undefined);
     };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, []);
+  }, [sections]);
   const refresh = () => setVersion(value => value + 1);
   const review = (item: Run) => setRun(item);
 
@@ -249,7 +254,7 @@ function Books({ token, identity, companyPicker, switching, onExit, authError }:
           <Menu size={17} aria-hidden /> Workspace menu
         </button>
         <div id="workspace-navigation" className="nav-links" data-open={navOpen}>
-          {NAV.map(({ name, icon: Icon }) =>
+          {sections.map(({ name, icon: Icon }) =>
           <a key={name} href={`#${key(name)}`} aria-current={view === name ? "page" : undefined} onClick={() => go(name)}>
             <Icon size={18} aria-hidden /><span>{name}</span></a>)}
         </div>
@@ -261,8 +266,8 @@ function Books({ token, identity, companyPicker, switching, onExit, authError }:
     </aside>
     <main className="workspace-main" id="main-content" tabIndex={-1}>
       <div className="topbar"><span>Workspace <ChevronRight size={14} aria-hidden /> <strong>{view}</strong></span>
-        <div className="top-controls"><CommandMenu views={NAV.map(item => item.name)} go={name => {
-          const selected = NAV.find(item => item.name === name);
+        <div className="top-controls"><CommandMenu views={sections.map(item => item.name)} go={name => {
+          const selected = sections.find(item => item.name === name);
           if (selected) { go(selected.name); location.hash = key(selected.name); }
         }} /><span className="pill">{identity.role}</span></div></div>
       <div className="content">
@@ -284,6 +289,7 @@ function Books({ token, identity, companyPicker, switching, onExit, authError }:
             {view === "Reports" && <Reports api={api} version={version} />}
             {view === "Cash flow" && <CashFlowWorkspace api={api} identity={identity} />}
             {view === "Planning" && <PlanningWorkspace api={api} identity={identity} />}
+            {view === "Organization" && canManage && <OrganizationWorkspace api={api} />}
             {view === "Exceptions" && <ExceptionInbox api={api} />}
             {view === "Approvals" && <Resource<Run[]> api={api} path="/runs" version={version}>
               {items => <RunTable items={items.filter(item => item.status === "pending" || item.status === "approved")} review={review} />}</Resource>}
@@ -311,6 +317,7 @@ const descriptions: Record<View, string> = {
   Reports: "Review the trial balance, balance sheet, and profit and loss totals.",
   "Cash flow": "Review operating, investing and financing cash movements with journal evidence.",
   Planning: "Compare budgets with posted balances and model upcoming invoice cash movements.",
+  Organization: "Manage client read access and review organization changes.",
   Exceptions: "See open bank, document, and approval items in one queue.",
   Approvals: "Review proposed entries before posting to the ledger.",
   Evidence: "Follow the audit history from preparation through verification.",

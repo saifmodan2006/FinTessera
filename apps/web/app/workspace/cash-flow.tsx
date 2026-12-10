@@ -63,14 +63,14 @@ export function CashFlowWorkspace({ api, identity }: { api: Api; identity: Works
       <section className="panel" aria-label="Cash flow journal evidence">
         <h2>Journal evidence</h2>
         <details open={row.exceptions.length > 0}>
-          <summary>Classification exceptions ({row.exceptions.length})</summary>
+          <summary className="disclosure-summary">Classification exceptions ({row.exceptions.length})</summary>
           <EvidenceList items={row.exceptions.map(item => ({...item, label:
             item.reason === "mixed_cash_movements" ? "Mixed cash movements" : "Unmapped or mixed counter-accounts"}))} inspect={setEvidence} />
         </details>
-        <details><summary>Period movements ({row.movements.length})</summary>
+        <details><summary className="disclosure-summary">Period movements ({row.movements.length})</summary>
           <EvidenceList items={row.movements.map(item => ({...item, label: ACTIVITIES[item.activity]}))} inspect={setEvidence} />
         </details>
-        <details><summary>Opening balance ({row.opening_evidence.length})</summary>
+        <details><summary className="disclosure-summary">Opening balance ({row.opening_evidence.length})</summary>
           <EvidenceList items={row.opening_evidence.map(item => ({...item, label: "Opening contribution"}))} inspect={setEvidence} />
         </details>
         {evidence && <Resource<{ status: string; journal: Journal }> key={evidence.journal_id} api={api}
@@ -119,7 +119,7 @@ function PolicyEditor({ api, current, saved }: { api: Api; current?: Policy; sav
     }
   }
   return <details>
-    <summary>{current ? "Create a policy version" : "Create cash flow policy"}</summary>
+    <summary className="disclosure-summary">{current ? "Create a policy version" : "Create cash flow policy"}</summary>
     <form onSubmit={save} className="stack">
       <label>Cash account codes<input name="cash" required placeholder="1000, 1020"
         defaultValue={current?.rules.cash_accounts.join(", ")} /></label>

@@ -115,3 +115,39 @@ def test_organization_migration_preserves_existing_member_session(url):
         assert data["organization"] == {"id": "existing-company", "name": "Existing company"}
         assert data["companies"] == [{"id": "existing-company", "name": "Existing company", "role": "reader"}]
     engine.dispose()
+
+
+def test_delegated_administrator_manages_reads_without_financial_privileges(url):
+    engine, sessions = database(url)
+    migrate(engine)
+    with sessions.begin() as db:
+        firm = organizations.create(db, "Authorized firm").id
+        unrelated = organizations.create(db, "Unrelated firm").id
+        home = company(db, "Firm workspace", firm)
+        target = company(db, "Firm client", firm)
+        other = company(db, "Unrelated client", unrelated)
+        enroll(db, home, "company-admin", "administrator")
+        enroll(db, home, "firm-reader", "reviewer")
+        organizations.delegate(db, home, "company-admin", enable=True)
+    with TestClient(create_app(url)) as api:
+        admin = bearer(login(api, home, "company-admin").json()["token"])
+        reader = bearer(login(api, home, "firm-reader").json()["token"])
+        path = "/workspace/organization/company-grants"
+        grant = {"home": home, "company": target, "username": "firm-reader", "enabled": True}
+        assert api.get("/workspace/portfolio", headers=admin).json()["can_manage"] is True
+        directory = api.get("/workspace/organization", headers=admin).json()
+        assert {row["id"] for row in directory["companies"]} == {home, target}
+        assert api.post(path, headers=reader, json=grant).status_code == 403
+        assert api.post(path, headers=admin, json={**grant, "company": other}).status_code == 404
+        assert api.post(path, headers=admin, json={**grant, "username": "company-admin"}).status_code == 403
+        assert api.post(path, headers=admin, json=grant).status_code == 200
+        assert api.get("/workspace", headers={**reader, "X-FinTessera-Company": target}).json()["role"] == "reader"
+        assert api.get("/workspace", headers={**admin, "X-FinTessera-Company": target}).status_code == 404
+        sample = {"reference": "no-post", "proposal": {"booked": "2026-07-01", "memo": "Example",
+                  "lines": [{"account": "1000", "debit": 100}, {"account": "3000", "credit": 100}]}}
+        assert api.post("/runs", headers=admin, json=sample).status_code == 403
+        with sessions.begin() as db:
+            organizations.delegate(db, home, "company-admin", enable=False)
+        assert api.get("/workspace/organization", headers=admin).status_code == 403
+        assert api.post(path, headers=admin, json={**grant, "enabled": False}).status_code == 403
+    engine.dispose()

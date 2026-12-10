@@ -6,6 +6,7 @@ export type Portfolio = {
   organization: { id: string; name: string } | null;
   home: string;
   companies: Pick<WorkspaceIdentity, "id" | "name" | "role">[];
+  can_manage?: boolean;
 };
 export type Line = { account: string; debit: number; credit: number };
 export type Proposal = { booked: string; memo: string; currency: string; lines: Line[] };

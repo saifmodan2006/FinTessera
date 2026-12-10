@@ -123,7 +123,7 @@ function BudgetEditor({ api, current, onSave }: { api: Api; current?: Budget; on
     }
   }
   return <details open={!!current}>
-    <summary>{current ? "Save a revised budget" : "Create budget"}</summary>
+    <summary className="disclosure-summary">{current ? "Save a revised budget" : "Create budget"}</summary>
     <form onSubmit={save}>
       <div className="actions">
         <label>Budget ID<input name="slug" pattern="[a-z0-9\-]+" maxLength={60} required readOnly={!!current} defaultValue={current?.slug} /></label>

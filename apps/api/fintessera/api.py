@@ -165,6 +165,15 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     def portfolio(db: Db, actor: Actor):
         return organizations.portfolio(db, actor)
 
+    @app.get("/workspace/organization")
+    def organization_directory(db: Db, actor: Actor):
+        return organizations.directory(db, actor)
+
+    @app.post("/workspace/organization/company-grants")
+    def administer_company_grant(data: organizations.CompanyGrant, db: Db, actor: Actor):
+        return organizations.change_read_grant(db, data.home, data.username, data.company,
+                                               enable=data.enabled, actor=actor)
+
     @app.get("/accounts")
     def accounts(db: Db, actor: Actor):
         return [{"code": item.code, "name": item.name, "kind": item.kind}
