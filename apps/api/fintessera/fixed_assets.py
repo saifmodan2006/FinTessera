@@ -138,6 +138,7 @@ def asset_control_code(code):
 
 def save_category(db, actor, data):
     from .credits import RESERVED
+    from .fx import FX_ACCOUNTS
 
     ledger.require(actor, "preparer")
     revision = ledger.lock_workspace(db, actor.tenant)
@@ -146,7 +147,7 @@ def save_category(db, actor, data):
     codes = (data.cost, data.accumulated, data.depreciation, data.disposal_loss, data.disposal_gain)
     if not all(asset_control_code(code) for code in codes[:2]):
         raise ledger.LedgerError("Select asset control codes from 1500 to 1799")
-    if len(set(codes)) != len(codes) or set(codes) & (RESERVED | control_codes(db, actor.tenant)):
+    if len(set(codes)) != len(codes) or set(codes) & (RESERVED | set(FX_ACCOUNTS) | control_codes(db, actor.tenant)):
         raise ledger.LedgerError("Select distinct accounts outside other managed accounting controls")
     for code, kind, name, is_control in (
         (data.cost, "asset", "Asset cost", True), (data.accumulated, "asset", "Accumulated depreciation", True),

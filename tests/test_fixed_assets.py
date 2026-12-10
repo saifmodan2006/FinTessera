@@ -16,7 +16,7 @@ ASSET = {"reference": "MACHINE-01", "name": "Synthetic machine", "category": "eq
          "available": "2026-04-01", "cost_minor": 12_000_000, "residual_minor": 1_200_000, "life_years": 5,
          "method": "straight_line", "location": "Original workshop"}
 CATEGORY = {"code": "equipment", "name": "Equipment", "cost": "1500", "accumulated": "1590",
-            "depreciation": "5100", "disposal_loss": "5101", "disposal_gain": "4100"}
+            "depreciation": "5110", "disposal_loss": "5101", "disposal_gain": "4110"}
 
 
 def credentials(db, name):

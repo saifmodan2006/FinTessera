@@ -141,11 +141,14 @@ def catalog(db, tenant):
 
 
 def save_product(db, actor, data):
+    from .fx import FX_ACCOUNTS
+
     ledger.require(actor, "preparer")
     revision = ledger.lock_workspace(db, actor.tenant)
     if db.get(Product, (actor.tenant, data.sku)):
         raise ledger.LedgerError("Product SKU already exists", 409)
-    if not control_code(data.control) or len({data.control, data.cogs, data.variance}) != 3:
+    if (not control_code(data.control) or len({data.control, data.cogs, data.variance}) != 3
+            or {data.cogs, data.variance} & FX_ACCOUNTS.keys()):
         raise ledger.LedgerError("Use an unused inventory control code from 1300 to 1499 and distinct expense codes")
     if db.get(Account, (actor.tenant, data.control)):
         raise ledger.LedgerError("Select an unused chart code for the inventory control account", 409)

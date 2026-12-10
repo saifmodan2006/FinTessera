@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import date
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Query, Request
@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import (
-    access, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
+    access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
     fixed_assets, inventory, migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
@@ -642,6 +642,38 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.get("/exceptions")
     def exceptions_inbox(db: Db, actor: Actor):
         return exceptions.inbox(db, actor.tenant)
+
+    @app.get("/accounting-cases")
+    def case_queue(db: Db, actor: Actor, state: accounting_cases.State | None = None,
+                   severity: accounting_cases.Severity | None = None,
+                   category: accounting_cases.Category | None = None,
+                   q: Annotated[str, Query(min_length=1, max_length=100)] | None = None):
+        return accounting_cases.queue(db, actor.tenant, state, severity, category, q)
+
+    @app.get("/accounting-cases/{identifier}")
+    def case_detail(identifier: UUID, db: Db, actor: Actor):
+        return accounting_cases.detail(db, actor.tenant, str(identifier))
+
+    @app.post("/accounting-cases", status_code=201)
+    def create_case(data: accounting_cases.Finding, db: Db, actor: Actor):
+        return accounting_cases.create(db, actor, data)
+
+    @app.post("/accounting-cases/assign")
+    def assign_cases(data: accounting_cases.Assignment, db: Db, actor: Actor):
+        return accounting_cases.assign(db, actor, data)
+
+    @app.post("/accounting-cases/{identifier}/submit")
+    def submit_case(identifier: UUID, data: accounting_cases.Submit, db: Db, actor: Actor):
+        return accounting_cases.submit(db, actor, str(identifier), data)
+
+    @app.post("/accounting-cases/{identifier}/{decision}")
+    def decide_case(identifier: UUID, decision: Literal["resolve", "reopen"],
+                    data: accounting_cases.Decision, db: Db, actor: Actor):
+        return accounting_cases.decide(db, actor, str(identifier), data, reopen=decision == "reopen")
+
+    @app.post("/workflow-runs/{identifier}/accounting-cases")
+    def capture_close_cases(identifier: UUID, db: Db, actor: Actor):
+        return accounting_cases.capture_close(db, actor, str(identifier))
 
     @app.get("/evidence")
     def evidence(db: Db, actor: Actor):

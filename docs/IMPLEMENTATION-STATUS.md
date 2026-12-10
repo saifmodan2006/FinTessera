@@ -8,6 +8,10 @@
 
 - Product-level moving weighted average reconciles independently calculated register value to the posted ledger. The inventory workflow supports opening balances, posted receipts, stock issues, warehouse transfers, purchase and sales returns, adjustments, and reviewed reversals. A synthetic fixture specifies 15 units valued at ₹1,800 after a ₹600 COGS issue. FIFO, separate warehouse cost pools, and serial and lot tracking remain open. [Inventory guide](INVENTORY.md)
 
+## Accounting case development
+
+- Accounting cases preserve dates, severity, company evidence, assignment, independent resolution, and an auditable reopening history. Current close packets can create cases for supported findings, including fixed asset, inventory, and cash-flow review. Case decisions preserve the independent financial posting workflow. [Case guide](ACCOUNTING-CASES.md)
+
 ## 0.9.0 developer preview
 
 - GitHub published v0.9.0 from `cb14969670d414c9adad6983cba0e4872cda5c50`. All 16 entries in the checksum manifest matched anonymous downloads. The manifest itself matched the build artifact, and the downloaded SDK installed successfully in a new project. Clean wheel and SDK installation checks passed on Linux, macOS, and Windows. [Public release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.9.0) · [Release acceptance](https://github.com/saifmodan2006/FinTessera/actions/runs/48542481329) · [Cross-platform installation](https://github.com/saifmodan2006/FinTessera/actions/runs/48542489212)

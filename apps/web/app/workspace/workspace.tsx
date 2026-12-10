@@ -11,6 +11,7 @@ import { json, money } from "./types";
 import { CommandMenu } from "./command-menu";
 import { ForeignInvoices } from "./foreign-invoices";
 import { ExceptionInbox } from "./exception-inbox";
+import { AccountingCases } from "./accounting-cases";
 import { WorkflowBuilder } from "./workflow-builder";
 import { Invoices } from "./invoices";
 import { GstComparison } from "./gst-ui";
@@ -296,7 +297,7 @@ function Books({ token, identity, companyPicker, switching, canManage, onExit, a
             {view === "Fixed assets" && <FixedAssets api={api} identity={identity} />}
             {view === "Inventory" && <Inventory api={api} identity={identity} />}
             {view === "Organization" && canManage && <OrganizationWorkspace api={api} />}
-            {view === "Exceptions" && <ExceptionInbox api={api} />}
+            {view === "Exceptions" && <><AccountingCases api={api} identity={identity} /><ExceptionInbox api={api} /></>}
             {view === "Approvals" && <Resource<Run[]> api={api} path="/runs" version={version}>
               {items => <RunTable items={items.filter(item => item.status === "pending" || item.status === "approved")} review={review} />}</Resource>}
             {view === "Workflows" && <WorkflowBuilder api={api} identity={identity} />}

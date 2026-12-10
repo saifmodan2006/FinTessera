@@ -260,6 +260,11 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
                 <dl className="details">{Object.entries(packageData.packet.exceptions).map(([name, count]) =>
                   <div key={name}><dt>{human(name)}</dt><dd>{count}</dd></div>)}</dl>
                 <p>Independent review covers {packageData.packet.manual_review.join(", ").toLowerCase()}.</p>
+                {editable && ["awaiting_review", "completed"].includes(packageData.status) &&
+                  <button type="button" className="button" disabled={busy} onClick={() => perform(async () => {
+                    const cases = await api<unknown[]>(path + "/accounting-cases", {method:"POST"});
+                    return cases.length ? `${cases.length} close case(s) available in Exceptions.` : "No tracked close findings.";
+                  })}>Collect accounting cases</button>}
                 {packageData.packet.supporting_checks?.adjustments.map(adjustment => <div key={adjustment.reference}>
                   <h4>{adjustment.reference}</h4><p>{adjustment.explanation}</p>
                   {adjustment.simulation && <p>Profit change {money(adjustment.simulation.profit_change)}</p>}
