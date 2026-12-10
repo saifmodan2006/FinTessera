@@ -32,6 +32,10 @@ jobs:
       - run: npm ci --prefix apps/web
       - run: npm ci --prefix extensions/n8n --ignore-scripts
       - run: npm exec --prefix apps/web playwright -- install --with-deps chromium
+      - name: Install local OCR verification tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng poppler-utils
       - run: python -m pytest
       - run: npm run typecheck --prefix apps/web
       - run: python scripts/bench.py --output "dist/benchmark-$RELEASE_VERSION.json"

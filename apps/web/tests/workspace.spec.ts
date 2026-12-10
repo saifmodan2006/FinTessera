@@ -9,6 +9,65 @@ async function demo(page: Page) {
   await expect(page.getByText("Operating bank", { exact: true })).toBeVisible();
 }
 
+test("managed company switching applies the selected ledger scope", async ({ page }, testInfo) => {
+  const raw = process.env.FINTESSERA_BROWSER_PORTFOLIO;
+  test.skip(!raw, "Requires the isolated managed portfolio fixture");
+  const fixture = JSON.parse(raw!);
+  await page.goto("/workspace");
+  await page.getByLabel("Workspace ID").fill(fixture.workspace);
+  await page.getByLabel("Username").fill(fixture.username);
+  await page.getByLabel("Password", { exact: true }).fill(fixture.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const picker = page.getByLabel("Company", { exact: true });
+  await expect(picker).toHaveValue(fixture.workspace);
+  await picker.selectOption(fixture.client_company);
+  await expect(page.getByText("You have read-only access to Synthetic client books.")).toBeVisible();
+  await expect(picker).toHaveValue(fixture.client_company);
+  await page.screenshot({ path: testInfo.outputPath("company-portfolio-desktop.png"), fullPage: true });
+  await picker.selectOption(fixture.workspace);
+  await expect(page.getByText("You have read-only access to Synthetic client books.")).toHaveCount(0);
+});
+
+test("cash flow and budget reports render posted evidence at tablet and mobile sizes", async ({ page }, testInfo) => {
+  await demo(page);
+  const authenticated = { Authorization: "Bearer paper-and-ink" };
+  const existing = await page.request.get("/api/books/reports/cash-flow/policies", { headers: authenticated });
+  if ((await existing.json()).length === 0) {
+    const saved = await page.request.put("/api/books/reports/cash-flow/policies", { headers: authenticated,
+      data: { expected_version: 0, rules: {cash_accounts: ["1000"], account_activity: {
+        "1100": "operating", "2000": "operating", "3000": "financing", "5000": "operating",
+      }} } });
+    expect(saved.status()).toBe(201);
+  }
+  const budget = await page.request.put("/api/books/planning/budgets/browser-plan", {headers: authenticated,
+    data: { expected_version: 0, definition: {title: "Browser budget fixture", year_start: "2026-04-01",
+      granularity: "monthly", lines: [{account: "4000", month: 4, amount_minor: 2000000}]} } });
+  expect([201, 409]).toContain(budget.status());
+
+  await page.getByRole("link", { name: "Cash flow", exact: true }).click();
+  await page.getByLabel("Start date", { exact: true }).fill("2026-07-01");
+  await page.getByLabel("End date", { exact: true }).fill("2026-07-31");
+  await page.getByRole("button", { name: "Run cash flow report" }).click();
+  await expect(page.getByRole("row", { name: /Opening cash.*25,000.00/ })).toBeVisible();
+  await page.getByText(/Opening balance \(1\)/).click();
+  await page.getByRole("button", { name: /^Inspect journal / }).last().click();
+  await expect(page.getByText("Opening bank balance", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 800, height: 1024 });
+  const axe = () => new AxeBuilder({ page }).include("#main-content")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect((await axe()).violations).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("cash-flow-tablet.png"), fullPage: true });
+
+  await page.getByRole("link", { name: "Planning", exact: true }).click();
+  await page.getByLabel("Fiscal month").selectOption("4");
+  await page.getByRole("button", { name: "Compare budget and actuals" }).click();
+  await expect(page.getByRole("row", { name: /4000.*Sales revenue/ })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect((await axe()).violations).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("planning-mobile.png"), fullPage: true });
+});
+
 test("approves, posts and downloads evidence from real services", async ({ page }) => {
   await demo(page);
   await page.getByRole("link", { name: "Upload invoice" }).click();
