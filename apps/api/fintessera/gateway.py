@@ -7,7 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from . import access, agents, assistant, cash_flow, fixed_assets, fx, inventory, ledger, migration_verify, planning, scheduler
+from . import access, accounting_cases, agents, assistant, cash_flow, fixed_assets, foreign_bank, fx, inventory, ledger, migration_verify, planning, scheduler
 from .db import database
 from .connectors import capabilities
 from .evidence_graph import report_sources, trace
@@ -119,6 +119,18 @@ def tools_for(mcp, read, *, draft=None):
         """Read posted moving-average inventory, warehouse quantities and ledger reconciliation."""
         with read() as (db, tenant):
             return inventory.report(db, tenant, through, sku)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def list_accounting_cases(state: accounting_cases.State | None = None) -> list[dict[str, Any]]:
+        """List the company's accounting exceptions and current assignment state."""
+        with read() as (db, tenant):
+            return accounting_cases.queue(db, tenant, state=state)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_foreign_bank_activity(start: date, end: date) -> dict[str, Any]:
+        """Read original-currency bank amounts and verified INR conversion evidence for the company."""
+        with read() as (db, tenant):
+            return foreign_bank.review(db, tenant, start, end)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_budget_variance(budget: str, version: int, month: int | None = None) -> dict[str, Any]:

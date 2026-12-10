@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
-    fixed_assets, inventory, migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
+    fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -493,6 +493,26 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.post("/bank/match-batches", status_code=201)
     def confirm_bank_batch(data: bank_reconciliation.MatchSelection, db: Db, actor: Actor):
         return bank_reconciliation.confirm(db, actor, data)
+
+    @app.get("/bank/foreign")
+    def read_foreign_bank(start: date, end: date, db: Db, actor: Actor):
+        return foreign_bank.review(db, actor.tenant, start, end)
+
+    @app.post("/bank/foreign/import", status_code=201)
+    def import_foreign_bank(data: foreign_bank.Statement, db: Db, actor: Actor):
+        return foreign_bank.import_statement(db, actor, data)
+
+    @app.post("/bank/foreign/journal-drafts", status_code=201)
+    def prepare_foreign_bank_leg(data: foreign_bank.Leg, db: Db, actor: Actor):
+        return run_info(foreign_bank.prepare_leg(db, actor, data))
+
+    @app.post("/bank/foreign/match-preview")
+    def inspect_foreign_bank(data: bank_reconciliation.MatchSelection, db: Db, actor: Actor):
+        return bank_reconciliation.inspect_selection(db, actor.tenant, data, foreign=True)
+
+    @app.post("/bank/foreign/match-batches", status_code=201)
+    def match_foreign_bank(data: bank_reconciliation.MatchSelection, db: Db, actor: Actor):
+        return bank_reconciliation.confirm(db, actor, data, foreign=True)
 
     @app.get("/bank/match-batches/{identifier}")
     def read_bank_batch(identifier: UUID, db: Db, actor: Actor):

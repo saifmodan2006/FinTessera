@@ -12,6 +12,7 @@ import { CommandMenu } from "./command-menu";
 import { ForeignInvoices } from "./foreign-invoices";
 import { ExceptionInbox } from "./exception-inbox";
 import { AccountingCases } from "./accounting-cases";
+import { ForeignBank } from "./foreign-bank";
 import { WorkflowBuilder } from "./workflow-builder";
 import { Invoices } from "./invoices";
 import { GstComparison } from "./gst-ui";
@@ -26,6 +27,7 @@ import { Inventory } from "./inventory";
 const NAV = [
   { name: "Overview", icon: LayoutGrid }, { name: "Documents", icon: FileText }, { name: "Invoices", icon: Wallet }, { name: "Foreign invoices", icon: Receipt },
   { name: "Bank reconciliation", icon: GitCompareArrows }, { name: "General ledger", icon: BookOpen },
+  { name: "Foreign bank", icon: GitCompareArrows },
   { name: "GST reconciliation", icon: Receipt }, { name: "Reports", icon: Activity }, { name: "Cash flow", icon: Wallet },
   { name: "Planning", icon: Activity },
   { name: "Fixed assets", icon: BookOpen },
@@ -289,6 +291,7 @@ function Books({ token, identity, companyPicker, switching, canManage, onExit, a
             {view === "Invoices" && <Invoices api={api} identity={identity} version={version} review={review} />}
             {view === "Documents" && <Documents api={api} identity={identity} version={version} refresh={refresh} review={review} />}
             {view === "Bank reconciliation" && <Reconciliation api={api} identity={identity} version={version} refresh={refresh} />}
+            {view === "Foreign bank" && <ForeignBank api={api} identity={identity} />}
             {view === "General ledger" && <Ledger api={api} version={version} />}
             {view === "GST reconciliation" && <GstComparison api={api} />}
             {view === "Reports" && <Reports api={api} version={version} />}
@@ -319,6 +322,7 @@ const descriptions: Record<View, string> = {
   Invoices: "Review posted payables, receivables, and payment allocations.",
   Documents: "Upload an invoice and prepare a balanced journal for review.",
   "Bank reconciliation": "Compare bank statement movements with posted cash entries.",
+  "Foreign bank": "Reconcile original-currency statement amounts and converted INR journals.",
   "General ledger": "Read posted journals and download independent verification.",
   "GST reconciliation": "Compare normalized extracts and inspect mismatches.",
   Reports: "Review the trial balance, balance sheet, and profit and loss totals.",

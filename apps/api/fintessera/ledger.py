@@ -188,6 +188,7 @@ def validate_posting_inputs(db, run, proposal):
     from .credits import validate_posting as validate_credit
     from .fixed_assets import require_bookkeeping_path as require_asset_path, validate_posting as validate_asset
     from .inventory import require_bookkeeping_path as require_inventory_path, validate_posting as validate_inventory
+    from .foreign_bank import validate_posting as validate_foreign_bank
     from .subledger import validate_posting
 
     validate(db, run.tenant, proposal)
@@ -197,6 +198,7 @@ def validate_posting_inputs(db, run, proposal):
     validate_asset(db, run, proposal)
     require_inventory_path(db, run.tenant, proposal, run.evidence, run.reversal_of)
     validate_inventory(db, run, proposal)
+    validate_foreign_bank(db, run, proposal)
     if run.evidence.get("kind") == "close_adjustment":
         from .workflows import close_package, get_run as get_workflow_run
 

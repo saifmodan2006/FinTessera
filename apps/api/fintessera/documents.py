@@ -124,12 +124,15 @@ def import_xlsx(db, actor, raw, media):
 
 
 def persist_bank_rows(db, actor, raw, rows, revision):
+    from .foreign_bank import Detail
+
     file_hash = sha256(raw).hexdigest()
     inserted, duplicates = 0, 0
     for reference, booked, amount, memo in rows:
         previous = db.get(BankRow, (actor.tenant, reference))
         if previous is not None:
-            if (previous.booked, previous.amount, previous.memo) != (booked, amount, memo):
+            if (db.get(Detail, (actor.tenant, reference)) is not None
+                    or (previous.booked, previous.amount, previous.memo) != (booked, amount, memo)):
                 raise LedgerError("An existing bank reference has different details", 409)
             duplicates += 1
             continue

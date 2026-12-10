@@ -12,6 +12,10 @@
 
 - Accounting cases preserve dates, severity, company evidence, assignment, independent resolution, and an auditable reopening history. Current close packets can create cases for supported findings, including fixed asset, inventory, and cash-flow review. Case decisions preserve the independent financial posting workflow. [Case guide](ACCOUNTING-CASES.md)
 
+## Foreign bank reconciliation development
+
+- Normalized foreign statements retain signed original-currency amounts, precision, approved INR rates and provenance. Foreign batches require exact original-currency and INR totals, with separate fee and refund drafts and exclusive claims. A mismatch remains visible for review. [Foreign bank guide](FOREIGN-BANK.md)
+
 ## 0.9.0 developer preview
 
 - GitHub published v0.9.0 from `cb14969670d414c9adad6983cba0e4872cda5c50`. All 16 entries in the checksum manifest matched anonymous downloads. The manifest itself matched the build artifact, and the downloaded SDK installed successfully in a new project. Clean wheel and SDK installation checks passed on Linux, macOS, and Windows. [Public release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.9.0) · [Release acceptance](https://github.com/saifmodan2006/FinTessera/actions/runs/48542481329) · [Cross-platform installation](https://github.com/saifmodan2006/FinTessera/actions/runs/48542489212)

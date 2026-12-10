@@ -51,7 +51,7 @@ def test_http_mcp_reader_auth_scope_revocation_and_protocol(url, monkeypatch):
                         assert (await session.initialize()).serverInfo.name == "FinTessera"
                         assert session_id() is None
                         catalog = (await session.list_tools()).tools
-                        assert len(catalog) == 30 and all(tool.annotations.readOnlyHint for tool in catalog)
+                        assert len(catalog) == 32 and all(tool.annotations.readOnlyHint for tool in catalog)
                         companies = await session.call_tool("list_companies", {})
                         assert not companies.isError, companies
                         assert [row["name"] for row in companies.structuredContent["result"]] == [name]
