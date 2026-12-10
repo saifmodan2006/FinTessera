@@ -16,6 +16,9 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
       - run: python -m pip install -r requirements.lock
       - run: python -m pip install --no-deps -e .
       - run: python scripts/verify_oidc_provider.py

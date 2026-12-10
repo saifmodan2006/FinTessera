@@ -6,6 +6,7 @@ from datetime import date
 from hashlib import sha256
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
 from secrets import token_urlsafe
 import ssl
@@ -13,7 +14,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from threading import Thread
 from time import sleep
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote_plus, urlsplit
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -37,6 +38,7 @@ MCP_ORIGIN = "https://127.0.0.1:15444"
 MCP_RESOURCE = MCP_ORIGIN + "/mcp"
 MCP_CLIENT = "mcp-client-fixture"
 MCP_INTROSPECTION = MCP_RESOURCE
+INSPECTOR = "@modelcontextprotocol/inspector@2.18.0"
 
 
 class SignInForm(HTMLParser):
@@ -99,6 +101,25 @@ def mcp_token(provider, metadata, user, password, secret):
         return issued.json()["access_token"]
 
 
+def inspect_cli(certificate, token, company):
+    with TemporaryDirectory(prefix="fintessera-inspector-") as scratch:
+        config = Path(scratch) / "mcp.json"
+        config.write_text(json.dumps({"mcpServers": {"fixture": {
+            "type": "http", "url": MCP_RESOURCE, "protocolEra": "legacy",
+            "headers": {"Authorization": "Bearer " + token},
+        }}}), encoding="utf-8")
+        config.chmod(0o600)
+        result = subprocess.run(["npx", "--yes", INSPECTOR, "--cli", "--config", str(config), "--server", "fixture",
+                                 "--method", "tools/call", "--tool-name", "list_companies", "--format", "json"],
+                                env={**os.environ, "NODE_EXTRA_CA_CERTS": str(certificate),
+                                     "MCP_INSPECTOR_HOME": scratch},
+                                capture_output=True, text=True, timeout=120)
+        if result.returncode:
+            raise RuntimeError(f"MCP Inspector CLI did not complete its scoped read (exit {result.returncode})")
+        rows = json.loads(result.stdout)["result"]["structuredContent"]["result"]
+        assert [row["id"] for row in rows] == [company]
+
+
 def check_remote(url, provider, context, certificate, private_key, metadata, users, password, secret, introspection_secret):
     settings = OAuthResource(MCP_RESOURCE, ISSUER, metadata["introspection_endpoint"],
                              MCP_INTROSPECTION, introspection_secret)
@@ -120,8 +141,6 @@ def check_remote(url, provider, context, certificate, private_key, metadata, use
             assert resource.status_code == 200 and resource.json()["resource"] == MCP_RESOURCE
         tokens = {name: mcp_token(provider, metadata, name, password, secret) for name in users}
         with provider.client() as transport:
-            from urllib.parse import quote_plus
-
             sample = transport.post(metadata["introspection_endpoint"],
                                     auth=(quote_plus(MCP_INTROSPECTION), quote_plus(introspection_secret)),
                                     data={"token": next(iter(tokens.values())), "token_type_hint": "access_token"})
@@ -148,6 +167,8 @@ def check_remote(url, provider, context, certificate, private_key, metadata, use
             await asyncio.gather(*(inspect(name, company, tokens[name]) for name, company in users.items()))
 
         asyncio.run(both())
+        first = next(iter(users))
+        inspect_cli(certificate, tokens[first], users[first])
     finally:
         server.should_exit = True
         serving.join(timeout=10)
@@ -239,7 +260,7 @@ def verify(scratch):
         print(json.dumps({"provider": IMAGE, "tls": "verified", "authorization_code_pkce": "passed",
                           "bound_company_reader": "passed", "unlinked_account_denied": "passed",
                           "local_session_revocation": "passed", "remote_mcp_network": "passed",
-                          "concurrent_company_scope": "passed"}))
+                          "concurrent_company_scope": "passed", "inspector_client": INSPECTOR}))
     finally:
         subprocess.run(["docker", "stop", "--time", "5", container], stdout=subprocess.DEVNULL, check=True)
 
