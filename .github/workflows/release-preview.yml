@@ -46,7 +46,7 @@ jobs:
       - name: Verify the controls and evidence holdout
         run: python scripts/bench_assistant.py --dataset fixtures/evaluation/controls-and-evidence-holdout.json --output "dist/controls-and-evidence-holdout-$RELEASE_VERSION.json"
       - run: python scripts/release_preview.py --include-n8n
-      - run: python scripts/verify_n8n.py "dist/$RELEASE_VERSION/n8n-nodes-fintessera-0.1.0.tgz"
+      - run: python scripts/verify_n8n.py "dist/$RELEASE_VERSION/n8n-nodes-fintessera-0.2.0.tgz"
       - run: cd "dist/$RELEASE_VERSION" && sha256sum --check --strict SHA256SUMS
       - name: Verify the wheel and skills in a clean environment
         run: |

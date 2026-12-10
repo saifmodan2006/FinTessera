@@ -15,7 +15,7 @@ FinTessera is a local-first accounting automation preview. Turn a structured inv
 Requires Docker with Compose.
 
 ```sh
-git clone --branch v0.7.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
+git clone --branch v0.8.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
 cd FinTessera
 docker compose up -d --build --wait
 ```
@@ -36,7 +36,7 @@ Open [API documentation](http://127.0.0.1:8088/docs) for endpoints and request s
 - Structured invoice imports with source hashes, PDF extraction review and local OCR. Bank CSV, OFX and spreadsheet review with exact cash matches, duplicates and uncategorized transactions.
 - Normalized purchase-to-GSTR-2B comparison with duplicate and discrepancy review.
 - Persistent review states, separate approver identity, token expiry, single-use posting and readback evidence.
-- Conversational plans over 14 deterministic accounting checks, 19 portable accounting skills, and 23 read-only MCP tools over stdio or authenticated loopback Streamable HTTP.
+- Conversational plans over 14 deterministic accounting checks, 19 portable accounting skills, and 24 read-only MCP tools over stdio or authenticated loopback Streamable HTTP.
 - Dated payable and receivable aging, supplier and customer statement reconciliation, and normalized three-way purchase matching. [Statement comparison](docs/STATEMENT-RECONCILIATION.md) · [Purchase matching](docs/THREE-WAY-MATCH.md)
 - Original-currency payments and partial invoice settlement with dated INR cash and realized exchange gains and losses.
 - Versioned workflows with scheduled reads, human review checkpoints and digest-checked export and import.
