@@ -39,14 +39,14 @@ def test_direct_method_reconciles_posted_journals_and_surfaces_unmapped_cash(url
         tenant = home["workspace"]
         db.add_all(Account(tenant=tenant, code=code, name=name, kind=kind) for code, name, kind in [
             ("1010", "Savings", "asset"), ("1500", "Equipment", "asset"),
-            ("2100", "Bank borrowing", "liability"), ("5100", "Unclassified expenses", "expense"),
+            ("2200", "Bank borrowing", "liability"), ("5100", "Unclassified expenses", "expense"),
         ])
         posted = post(db, tenant, [
             ("opening", "2026-06-30", "1000", "3000", 100000),
             ("receipt", "2026-07-01", "1000", "4000", 40000),
             ("bank fee", "2026-07-02", "5000", "1000", 1000),
             ("asset purchase", "2026-07-03", "1500", "1000", 20000),
-            ("bank financing", "2026-07-10", "1000", "2100", 30000),
+            ("bank financing", "2026-07-10", "1000", "2200", 30000),
             ("transfer", "2026-07-11", "1010", "1000", 10000),
             ("refund", "2026-07-12", "4000", "1000", 5000),
             ("unknown payment", "2026-07-13", "5100", "1000", 3000),
@@ -57,7 +57,7 @@ def test_direct_method_reconciles_posted_journals_and_surfaces_unmapped_cash(url
     policy_path = "/reports/cash-flow/policies"
     report_path = "/reports/cash-flow?start=2026-07-01&end=2026-07-31"
     rules = {"cash_accounts": ["1000", "1010"], "account_activity": {
-        "4000": "operating", "5000": "operating", "1500": "investing", "2100": "financing", "3000": "financing"}}
+        "4000": "operating", "5000": "operating", "1500": "investing", "2200": "financing", "3000": "financing"}}
     with TestClient(create_app(url)) as api:
         assert api.put(policy_path, headers=reader, json={"expected_version": 0, "rules": rules}).status_code == 403
         response = api.put(policy_path, headers=preparer, json={"expected_version": 0, "rules": rules})
