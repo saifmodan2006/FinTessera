@@ -7,14 +7,23 @@ from mcp.client.stdio import stdio_client
 from fastapi.testclient import TestClient
 
 from fintessera.api import create_app
+from tests.test_accounting import PREP
 from tests.test_migration_verify import sample as migration_sample
 from tests.test_procurement import purchase_example
 
 
 def test_mcp_stdio_discovery_and_execution(tmp_path):
     url = f"sqlite:///{tmp_path / 'mcp.db'}"
-    with TestClient(create_app(url, demo=True)):
-        pass
+    with TestClient(create_app(url, demo=True)) as http:
+        definition = {"title": "MCP close evidence", "nodes": [
+            {"kind": "month_end_packet", "period_start": "2026-07-01", "period_end": "2026-07-31", "evidence": {}},
+            {"kind": "human_review"},
+        ]}
+        base = "/workflows/mcp-close"
+        assert http.put(base, headers=PREP, json={"definition": definition, "expected_version": 0}).status_code == 201
+        started = http.post(base + "/1/start", headers=PREP, content=b"").json()
+        run_id = started["id"]
+        assert http.post(f"/workflow-runs/{run_id}/advance", headers=PREP, json={"checkpoint": 0}).status_code == 200
     params = StdioServerParameters(command=sys.executable, args=["-m", "fintessera"],
                                    env={**os.environ, "FINTESSERA_DATABASE_URL": url,
                                         "FINTESSERA_TOKEN": "ledger-reader"})
@@ -26,10 +35,13 @@ def test_mcp_stdio_discovery_and_execution(tmp_path):
                 init = await session.initialize()
                 assert init.serverInfo.name == "FinTessera"
                 tools = (await session.list_tools()).tools
-                assert len(tools) == 23
+                assert len(tools) == 24
                 assert {"list_posted_invoices", "list_exceptions", "get_evidence_graph"} <= {tool.name for tool in tools}
                 assert not (await session.call_tool("list_exceptions", {})).isError
                 assert all(tool.annotations.readOnlyHint for tool in tools)
+                packet = await session.call_tool("get_close_package", {"workflow_run_id": run_id})
+                assert not packet.isError and packet.structuredContent["packet"]["format"] == "fintessera.close-preparation/v2"
+                assert packet.structuredContent["status"] == "awaiting_review"
                 aging = await session.call_tool("get_invoice_aging", {"direction": "sale", "as_of": "2026-07-12"})
                 assert not aging.isError
                 credits = await session.call_tool("get_credit_balances", {"as_of": "2026-07-12"})

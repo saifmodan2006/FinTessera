@@ -21,12 +21,13 @@ async def verify(card):
         async with ClientSession(reader, writer) as client:
             assert (await client.initialize()).serverInfo.name == "FinTessera"
             tools = (await client.list_tools()).tools
-            assert len(tools) == 23 and all(tool.annotations.readOnlyHint for tool in tools)
+            expected_count = {"0.6.0": 21, "0.7.0": 23, "0.8.0": 24}[card["version"]]
+            assert len(tools) == expected_count and all(tool.annotations.readOnlyHint for tool in tools)
             assert all(tool.name != "prepare_journal_draft" for tool in tools)
             balance = await client.call_tool("get_trial_balance", {})
             assert not balance.isError and balance.structuredContent["credits"] == 5445000
             assert balance.structuredContent["debits"] == 5445000
-            print("Container MCP returned 23 reader tools and the exact synthetic trial balance")
+            print(f"Container MCP returned {expected_count} reader tools and the exact synthetic trial balance")
 
 
 if __name__ == "__main__":
