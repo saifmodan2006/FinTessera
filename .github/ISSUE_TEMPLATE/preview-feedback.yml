@@ -1,0 +1,50 @@
+name: Developer preview feedback
+description: Report a reproducible accounting, installation, or integration finding.
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic data. Keep credentials, private records, and personal identifiers out of the report.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Accounting and reconciliation
+        - Organization and identity
+        - Installation and release
+        - MCP, skills, or developer integration
+        - Accessibility and interaction
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FinTessera version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and setup
+      description: Include the install profile, platform, client version, and setup step at which the behavior appeared.
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps with synthetic data
+      description: Include the company role, accounting dates, currency, and inputs that reproduce the result.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected outcome
+      description: For accounting findings, include expected amounts in minor units or the relevant source journal.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Observed outcome
+      description: Include redacted evidence, actual amounts, and whether you could complete the task.
+    validations:
+      required: true

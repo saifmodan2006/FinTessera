@@ -1,5 +1,17 @@
 # Feature matrix
 
+## 0.9.0 developer preview
+
+| Surface | Working in the preview | Remaining |
+| --- | --- | --- |
+| Organization and identity | Managed company portfolios, explicit read grants, delegated grant administration, expiring invitations, optional company-bound OIDC | Delegated onboarding, broader service identity management, organizational lifecycle and production deployment review |
+| MCP | 27 readers over stdio, managed loopback HTTP and optional OAuth-protected TLS. Live Keycloak token verification with official Python SDK and MCP Inspector | Automatic OAuth onboarding across clients, deployment-specific compatibility |
+| Close operations | Recurring calendar, fiscal, reporting and custom windows, pause and resume, durable period evidence and independent review | Exception assignment, integrated cloud intake, asset and inventory checks |
+| Reporting and planning | Direct-method INR cash flow, versioned account budgets, posted variances and invoice-based forecast scenarios | Indirect cash flow, consolidated reporting and extensions for planned non-invoice cash |
+| Extensions | Native n8n 0.3.0 cash flow, budget and existing close operations | Native Excel and VS Code apps, wider client and registry distribution |
+
+## Earlier preview baseline
+
 | Surface | Working in the preview | Remaining |
 | --- | --- | --- |
 | Ledger | INR chart, double-entry journals, opening balances, period enforcement, reversals, trial balance, balance sheet totals, cumulative profit and loss | Multi-currency, inventory, assets, cash flow, aging and richer subledgers |
