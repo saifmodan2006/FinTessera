@@ -1,5 +1,9 @@
 # Implementation status
 
+## Fixed asset development
+
+- The company asset register includes immutable category and policy records, exact straight-line and reducing-balance schedules, location history, approval-controlled capitalization and depreciation, and disposal and retirement journals. Ledger control accounts are reconciled to the register at the selected cutoff. Tests cover the independently specified ₹21,600 first year depreciation and ₹98,400 carrying value, partial periods, concurrent draft admission and reviewed reversal. Prospective estimate changes, impairment, revaluation and statutory treatment remain open. [Fixed asset guide](FIXED-ASSETS.md)
+
 ## 0.9.0 developer preview
 
 - GitHub published v0.9.0 from `cb14969670d414c9adad6983cba0e4872cda5c50`. All 16 entries in the checksum manifest matched anonymous downloads. The manifest itself matched the build artifact, and the downloaded SDK installed successfully in a new project. Clean wheel and SDK installation checks passed on Linux, macOS, and Windows. [Public release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.9.0) · [Release acceptance](https://github.com/saifmodan2006/FinTessera/actions/runs/48542481329) · [Cross-platform installation](https://github.com/saifmodan2006/FinTessera/actions/runs/48542489212)

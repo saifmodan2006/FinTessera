@@ -24,7 +24,7 @@ def test_portable_skill_manifest():
                      "duplicate-detection", "report-evidence", "foreign-settlement",
                      "accounts-payable-review", "accounts-receivable-review", "advance-credit-review",
                      "migration-verification", "budget-variance", "cash-flow-verification",
-                     "cash-forecast-review", "multi-company-review"}
+                     "cash-forecast-review", "multi-company-review", "fixed-asset-review"}
     for name in names:
         assert (root / name / "examples" / "example.md").is_file()
         assert (root / name / "tests" / "cases.md").is_file()

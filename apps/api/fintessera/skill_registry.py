@@ -19,6 +19,7 @@ PROCEDURES = {
     "budget-variance": ("ledger:read", "get_budget_variance"),
     "cash-flow-verification": ("ledger:read", "get_cash_flow"),
     "cash-forecast-review": ("ledger:read", "get_cash_forecast"),
+    "fixed-asset-review": ("ledger:read", "get_fixed_asset_report"),
     "foreign-invoice-quote": ("ledger:read", "quote_foreign_amount"),
     "foreign-settlement": ("preparer", "foreign settlement review and preparation"),
     "grouped-bank-review": ("preparer", "grouped bank matching"),

@@ -13,6 +13,14 @@ export type ReportEvidence = {
     credit_minor: number; trace_path: string }[];
 };
 export type CashFlowActivity = "operating" | "investing" | "financing";
+export type FixedAsset = {
+  id: string; reference: string; name: string; category: string; acquired: string; available: string;
+  cost_minor: number; residual_minor: number; life_years: number; annual_rate_bps: number | null;
+  method: "straight_line" | "reducing_balance"; location: string; status: "registered" | "active" | "disposed";
+  capitalized_minor: number; accumulated_minor: number; book_value_minor: number;
+  journals: {id: string; action: "capitalize" | "depreciate" | "dispose" | "retire"; booked: string;
+    reversal_id: string | null; verification_path: string}[];
+};
 export type CashFlowJournal = {
   journal_id: string; booked: string; amount_minor: number; cash_accounts: Record<string, number>;
   reversal_of: string | null; verification_path: string;
@@ -76,6 +84,11 @@ export class FinTessera {
   trialBalance(through?: string): Promise<TrialBalance>;
   reportEvidence(through?: string): Promise<ReportEvidence>;
   cashFlow(start: string, end: string, policyVersion?: number): Promise<CashFlow>;
+  fixedAssets(through: string): Promise<{format: "fintessera.fixed-assets/v1"; status: "matched" | "difference"; currency: "INR";
+    minor_unit_digits: 2; through: string; assets: FixedAsset[]; controls: {account: string; register_minor: number;
+      ledger_minor: number; difference_minor: number}[]}>;
+  assetSchedule(assetId: string, through: string): Promise<{asset: FixedAsset; currency: "INR"; minor_unit_digits: 2;
+    through: string; depreciation_due_minor: number; projected_schedule: {start: string; end: string; planned_minor: number}[]}>;
   invoices(): Promise<{id: string; journal_id: string; number: string; party: string; booked: string;
     due?: string; currency: "INR"; direction: "purchase" | "sale"; total: number; paid: number; remaining: number}[]>;
   invoiceAging(direction: "purchase" | "sale", asOf: string): Promise<InvoiceAging>;

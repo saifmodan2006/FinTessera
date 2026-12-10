@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
-    migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
+    fixed_assets, migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -182,6 +182,34 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.get("/reports")
     def reports(db: Db, actor: Actor, through: date | None = None):
         return ledger.report(db, actor.tenant, through)
+
+    @app.get("/assets")
+    def assets(db: Db, actor: Actor, through: date):
+        return fixed_assets.report(db, actor.tenant, through)
+
+    @app.get("/assets/categories")
+    def asset_categories(db: Db, actor: Actor):
+        return fixed_assets.categories(db, actor.tenant)
+
+    @app.post("/assets/categories", status_code=201)
+    def create_asset_category(data: fixed_assets.CategoryInput, db: Db, actor: Actor):
+        return fixed_assets.save_category(db, actor, data)
+
+    @app.post("/assets", status_code=201)
+    def register_asset(data: fixed_assets.AssetInput, db: Db, actor: Actor):
+        return fixed_assets.register(db, actor, data)
+
+    @app.get("/assets/{asset_id}/schedule")
+    def asset_schedule(asset_id: UUID, through: date, db: Db, actor: Actor):
+        return fixed_assets.asset_schedule(db, actor.tenant, str(asset_id), through)
+
+    @app.post("/assets/{asset_id}/transfers", status_code=201)
+    def transfer_asset(asset_id: UUID, data: fixed_assets.TransferInput, db: Db, actor: Actor):
+        return fixed_assets.transfer(db, actor, str(asset_id), data)
+
+    @app.post("/assets/{asset_id}/drafts", status_code=201)
+    def prepare_asset(asset_id: UUID, data: fixed_assets.Booking, db: Db, actor: Actor):
+        return run_info(fixed_assets.prepare(db, actor, str(asset_id), data))
 
     @app.get("/reports/evidence")
     def report_evidence(db: Db, actor: Actor, through: date | None = None):
