@@ -1,5 +1,9 @@
 # Implementation status
 
+## Close preparation development
+
+- Version 2 close packets compare supplied expected invoices, normalized counterparty statements and purchasing records. They flag possible duplicate scans and simulate proposed adjustments with no posting. The saved snapshot still requires an independent review and becomes outdated when the books change. Fixed asset and inventory review, collection of external statements, and exception assignment remain open. [Close evidence guide](MONTH-END-PREPARATION.md)
+
 ## Public 0.7.0 developer preview
 
 - GitHub published the preview from commit `b9b763dd073aae89dc20c866c98147ce117faf29`. All 16 listed hashes matched the anonymous downloads. The downloaded SDK installed in a clean Node project. The release runner verified the wheel, skills bundle, Stdio MCP, SDK and packaged native n8n node. Clean source-built Python and SDK installations also passed on Linux, macOS and Windows. [Public release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.7.0) · [Release acceptance](https://github.com/saifmodan2006/FinTessera/actions/runs/47787003991)

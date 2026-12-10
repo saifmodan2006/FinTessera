@@ -5,7 +5,8 @@ from fastapi.testclient import TestClient
 from fintessera import scheduler
 from fintessera.api import create_app
 from fintessera.db import database
-from tests.test_accounting import APPROVER, OTHER, PREP, READ, url
+from tests.test_accounting import APPROVER, OTHER, PREP, READ, client, url
+from tests.test_procurement import purchase_example
 from tests.test_subledger import settle
 
 
@@ -17,6 +18,56 @@ def draft_income(client, reference, booked):
     }})
     assert draft.status_code == 201, draft.text
     settle(client, draft.json())
+
+
+def test_close_evidence_is_executed_and_review_becomes_stale(client):
+    cutoff = "2026-07-31"
+    supplier = "Close Fixture Supplier"
+    invoice = {"direction": "purchase", "party": supplier, "number": "EXPECTED-01", "booked": "2026-07-27"}
+    purchase = purchase_example()
+    purchase["invoices"][0].update(unit_minor=130, net_minor=1300)
+    node = {
+        "kind": "month_end_packet", "period_start": "2026-07-01", "period_end": cutoff,
+        "evidence": {
+            "expected_invoices": [invoice],
+            "statements": [
+                {"direction": "purchase", "party": supplier, "as_of": cutoff, "currency": "INR",
+                 "lines": [{"invoice": "EXPECTED-01", "outstanding_minor": 1250}]},
+                {"direction": "sale", "party": "Close Fixture Customer", "as_of": cutoff, "currency": "INR", "lines": []},
+            ],
+            "purchases": [purchase],
+            "adjustments": [{"reference": "ACCRUE-01", "explanation": "Accrue supported services",
+                             "proposal": {"booked": cutoff, "memo": "July accrual", "lines": [
+                                 {"account": "5000", "debit": 1300}, {"account": "2000", "credit": 1300}]}}],
+        },
+    }
+    path = "/workflows/close-evidence"
+    definition = {"title": "Close with evidence", "nodes": [node, {"kind": "human_review"}]}
+    payload = {"expected_version": 0, "definition": definition}
+    response = client.put(path, headers=PREP, json=payload)
+    assert response.status_code == 201, response.text
+    run = client.post(path + "/1/start", headers=PREP, content=b"").json()
+    execution = f"/workflow-runs/{run['id']}"
+    before = client.get("/reports", headers=READ).json()
+    step = client.post(execution + "/advance", headers=PREP, json={"checkpoint": 0})
+    assert step.status_code == 200, step.text
+    package = client.get(execution + "/close-package", headers=READ).json()["packet"]
+    assert package["format"] == "fintessera.close-preparation/v2"
+    assert package["exceptions"]["missing_expected_invoices"] == 1
+    assert package["exceptions"]["purchase_discrepancies"] == 1
+    assert package["exceptions"]["statement_discrepancies"] == 1
+    checks = package["supporting_checks"]
+    assert checks["expected_invoices"][0]["journal_id"] is None
+    assert checks["statements"][0]["difference_minor"] == 1250
+    assert checks["adjustments"][0]["simulation"]["profit_change"] == -1300
+    assert client.get("/reports", headers=READ).json() == before
+    draft = client.post("/documents/invoice", headers=PREP, json={**invoice, "total": "12.50", "currency": "INR"})
+    assert draft.status_code == 201, draft.text
+    settle(client, draft.json())
+    assert client.get(execution + "/close-package", headers=READ).json()["status"] == "outdated"
+    assert client.post(execution + "/advance", headers=APPROVER, json={"checkpoint": 1}).status_code == 409
+    node["evidence"]["statements"][0]["as_of"] = "2026-07-30"
+    assert client.put(path, headers=PREP, json={**payload, "expected_version": 1}).status_code == 422
 
 
 def test_scheduled_dated_close_survives_restart_and_invalidates_stale_review(url, monkeypatch):

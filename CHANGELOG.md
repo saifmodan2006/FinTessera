@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Dated close packages can check expected invoices, normalized statements and purchase evidence, flag possible duplicate scans, and simulate proposed adjustments.
+
 ## 0.7.0 developer preview
 
 - Added INR supplier and customer advances, invoice-linked credit notes, applications and refunds of unused advances with independent posting approval.

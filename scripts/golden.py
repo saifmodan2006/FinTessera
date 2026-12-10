@@ -285,8 +285,22 @@ def customer_close_scenario(api):
     exceptions = list(DictReader(exceptions_csv.decode().splitlines()))
     assert any(item["kind"] == "bank" for item in exceptions)
 
+    close_inputs = {
+        "expected_invoices": [
+            {key: invoice_fields[key] for key in ("direction", "party", "number", "booked")},
+            {"direction": "sale", "party": customer, "number": "UNBOOKED-01", "booked": cutoff},
+        ],
+        "statements": [{"direction": "sale", "party": customer, "currency": "INR", "as_of": cutoff,
+                        "lines": [{"invoice": "GOLD-CUST-01", "outstanding_minor": 11000}]}],
+        "purchases": [purchase],
+        "adjustments": [{"reference": "GOLD-ACCRUAL", "explanation": "Review a synthetic accrual", "proposal": {
+            "booked": cutoff, "memo": "July expense accrual",
+            "lines": [{"account": "5000", "debit": 1300}, {"account": "2000", "credit": 1300}],
+        }}],
+    }
     definition = {"title": "Golden customer close", "nodes": [
-        {"kind": "month_end_packet", "period_start": "2026-07-01", "period_end": cutoff}, {"kind": "human_review"}]}
+        {"kind": "month_end_packet", "period_start": "2026-07-01", "period_end": cutoff, "evidence": close_inputs},
+        {"kind": "human_review"}]}
     request(api, "/workflows/golden-customer-close", token=PREP,
             payload={"definition": definition, "expected_version": 0}, method="PUT", status=201)
     run = prepare("/workflows/golden-customer-close/1/start", b"")
@@ -296,8 +310,15 @@ def customer_close_scenario(api):
     package = request(api, path + "/close-package", token=READER)
     assert package["packet"]["trial_balance"] == after and package["status"] == "completed"
     assert package["packet"]["journals"]["journal_count"] > 0
+    checks = package["packet"]["supporting_checks"]
+    assert package["packet"]["exceptions"]["missing_expected_invoices"] == 1
+    assert checks["expected_invoices"][0]["journal_id"] == sales_journal["id"]
+    assert checks["statements"][0]["difference_minor"] == 500
+    assert checks["purchases"][0]["status"] == "review_required"
+    assert checks["adjustments"][0]["simulation"]["profit_change"] == -1300
     return {"customer_statement": statement, "purchase_exception": discrepancy, "exception_rows": len(exceptions),
-            "close_sha256": package["review"]["snapshot_sha256"], "closing_debits_minor": after["debits"]}
+            "close_sha256": package["review"]["snapshot_sha256"], "closing_debits_minor": after["debits"],
+            "close_supporting_checks": checks}
 
 
 def rehearse_database(compose):
