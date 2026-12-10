@@ -3,7 +3,7 @@
 from dataclasses import replace
 from uuid import uuid4
 
-from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, String, UniqueConstraint, select
+from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, String, UniqueConstraint, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from . import access, ledger
@@ -14,6 +14,7 @@ class Organization(Base):
     __tablename__ = "organizations"
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
+    timezone: Mapped[str] = mapped_column(String(64), server_default="UTC")
 
 
 class Company(Base):
@@ -51,6 +52,17 @@ def require_organization(db, identifier):
     if row is None:
         raise ledger.LedgerError("Organization not found", 404)
     return row
+
+
+def configure_timezone(db, identifier, zone):
+    from .accounting_calendar import timezone
+
+    timezone(zone)
+    changed = db.execute(update(Organization).where(Organization.id == identifier)
+                         .values(timezone=zone).returning(Organization.id)).scalar_one_or_none()
+    if changed is None:
+        raise ledger.LedgerError("Organization not found", 404)
+    return {"organization": identifier, "timezone": zone}
 
 
 def change_read_grant(db, home, username, company, *, enable):

@@ -32,6 +32,7 @@ class WorkflowRun(Base):
     status: Mapped[str] = mapped_column(String(20))
     checkpoint: Mapped[int] = mapped_column(Integer)
     results: Mapped[list] = mapped_column(JSON)
+    close_window: Mapped[dict | None] = mapped_column(JSON)
     updated: Mapped[int] = mapped_column(BigInteger)
     __table_args__ = (ForeignKeyConstraint(
         ["tenant", "slug", "version"], ["workflow_versions.tenant", "workflow_versions.slug", "workflow_versions.version"]),)
@@ -157,7 +158,8 @@ def import_definition(db, actor, slug, data):
 
 def info(run):
     return {"id": run.id, "slug": run.slug, "version": run.version, "owner": run.owner,
-            "status": run.status, "checkpoint": run.checkpoint, "results": run.results, "updated": run.updated}
+            "status": run.status, "checkpoint": run.checkpoint, "results": run.results, "updated": run.updated,
+            **({"close_window": run.close_window} if run.close_window else {})}
 
 
 def runs(db, tenant):
@@ -172,7 +174,7 @@ def get_run(db, tenant, run_id):
     return run
 
 
-def start(db, actor, slug, version):
+def start(db, actor, slug, version, *, close_window=None):
     ledger.require(actor, "preparer")
     revision = ledger.lock_workspace(db, actor.tenant)
     version_row = db.get(WorkflowVersion, (actor.tenant, slug, version))
@@ -180,7 +182,7 @@ def start(db, actor, slug, version):
         raise ledger.LedgerError("Workflow version not found", 404)
     initial = "awaiting_review" if version_row.definition["nodes"][0]["kind"] == "human_review" else "ready"
     run = WorkflowRun(tenant=actor.tenant, id=str(uuid4()), slug=slug, version=version, owner=actor.name,
-                      status=initial, checkpoint=0, results=[], updated=int(time()))
+                      status=initial, checkpoint=0, results=[], updated=int(time()), close_window=close_window)
     db.add(run)
     ledger.audit(db, actor, revision, "workflow_started", run.id, slug=slug, version=version)
     return info(run)
@@ -218,7 +220,10 @@ def advance(db, actor, run_id, checkpoint):
             next_step = target - 1
             result = {"balanced": prior, "next_step": target}
         else:
-            result = evaluate(db, actor.tenant, node)
+            if isinstance(node, ClosePacket) and run.close_window:
+                result = collect(db, actor.tenant, dated_node(node, run.close_window), require_open=False)
+            else:
+                result = evaluate(db, actor.tenant, node)
     run.results = [*run.results, {"checkpoint": checkpoint, "kind": node.kind, "actor": actor.name, "result": result}]
     run.checkpoint = next_step
     if run.checkpoint == len(nodes):
@@ -253,10 +258,19 @@ def close_package(db, tenant, run):
         raise ledger.LedgerError("Close package not found for this execution", 404)
     version = db.get(WorkflowVersion, (tenant, run.slug, run.version))
     node = ClosePacket.model_validate(version.definition["nodes"][0])
+    if run.close_window:
+        node = dated_node(node, run.close_window)
     observed = collect(db, tenant, node, require_open=False)["snapshot_sha256"]
     review = next((item["result"] for item in run.results if item["kind"] == "human_review"), None)
     return {"workflow_run": run.id, "status": run.status if prepared["snapshot_sha256"] == observed else "outdated",
             "current_snapshot_sha256": observed, "packet": prepared, "review": review}
+
+
+def dated_node(node, window):
+    return ClosePacket.model_validate({
+        **node.model_dump(mode="json"), "period_start": window["period_start"], "period_end": window["period_end"],
+        "reporting_range": True,
+    })
 
 
 def prepare_close_adjustment(db, actor, run_id, reference):

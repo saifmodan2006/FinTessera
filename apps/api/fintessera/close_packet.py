@@ -58,19 +58,21 @@ class ClosePacket(Input):
     kind: Literal["month_end_packet"]
     period_start: PostingDate
     period_end: PostingDate
+    reporting_range: bool = Field(default=False, exclude_if=lambda value: not value)
     evidence: CloseEvidence | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def complete_month(self):
         last = monthrange(self.period_start.year, self.period_start.month)[1]
-        if (self.period_start == date.min or self.period_start.day != 1
-                or self.period_end != self.period_start.replace(day=last)):
+        if self.period_start == date.min or not 0 <= (self.period_end - self.period_start).days <= 365:
+            raise ValueError("Select a valid date range of up to 366 days")
+        if not self.reporting_range and (self.period_start.day != 1 or self.period_end != self.period_start.replace(day=last)):
             raise ValueError("Select the first and last days of one calendar month")
         if self.evidence is not None:
             dates = [row.booked for row in self.evidence.expected_invoices]
             dates.extend(row.proposal.booked for row in self.evidence.adjustments)
             if any(not self.period_start <= day <= self.period_end for day in dates):
-                raise ValueError("Expected invoices and proposed adjustments must belong to the selected month")
+                raise ValueError("Expected invoices and proposed adjustments must belong to the selected period")
             if any(row.as_of != self.period_end for row in self.evidence.statements):
                 raise ValueError("Statement cutoffs must match the close date")
         return self

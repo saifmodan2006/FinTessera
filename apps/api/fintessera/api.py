@@ -516,7 +516,11 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
 
     @app.post("/workflow-schedules/{schedule_id}/disable")
     def stop_schedule(schedule_id: UUID, db: Db, actor: Actor):
-        return scheduler.disable(db, actor, str(schedule_id))
+        return scheduler.set_enabled(db, actor, str(schedule_id), enabled=False)
+
+    @app.post("/workflow-schedules/{schedule_id}/resume")
+    def resume_schedule(schedule_id: UUID, db: Db, actor: Actor):
+        return scheduler.set_enabled(db, actor, str(schedule_id), enabled=True)
 
     @app.get("/workflow-runs")
     def workflow_runs(db: Db, actor: Actor):

@@ -1,11 +1,12 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone
 from time import time
 
 from fastapi.testclient import TestClient
 
 from fintessera.api import create_app
 from fintessera.db import database
-from fintessera import scheduler
+from fintessera import accounting_calendar, scheduler
 from tests.test_accounting import APPROVER, OTHER, PREP, READ, url
 
 
@@ -68,3 +69,55 @@ def test_branch_results_stop_at_end_after_negative_check(url, monkeypatch):
         state = client.post(path, headers=PREP, json={"checkpoint": 1}).json()
         assert state["status"] == "completed"
         assert state["results"][1]["result"] == {"balanced": False, "next_step": 4}
+
+
+def test_dynamic_close_keeps_leap_month_and_independent_review_after_restart(url, monkeypatch):
+    now = int(datetime(2028, 2, 29, 18, 29, tzinfo=timezone.utc).timestamp())
+    monkeypatch.setattr(scheduler, "time", lambda: now)
+    engine, sessions = database(url)
+    with TestClient(create_app(url, demo=True)) as client:
+        with sessions.begin() as db:
+            accounting_calendar.configure_company(db, "riverstone", "Asia/Kolkata", None, None)
+            relative = accounting_calendar.PeriodOptions(mode="previous_month")
+            before = accounting_calendar.resolve(db, "riverstone", relative, now)
+            assert before == {"period_start": "2028-01-01", "period_end": "2028-01-31", "timezone": "Asia/Kolkata"}
+            next_year = int(datetime(2028, 12, 31, 19, 0, tzinfo=timezone.utc).timestamp())
+            assert accounting_calendar.resolve(db, "riverstone", relative, next_year)["period_start"] == "2028-12-01"
+            fiscal = accounting_calendar.PeriodOptions(mode="previous_fiscal_period")
+            assert accounting_calendar.resolve(db, "riverstone", fiscal, now)["period_end"] == "2027-03-31"
+            accounting_calendar.configure_company(db, "riverstone", "Asia/Kolkata", date(2028, 1, 15), date(2028, 2, 5))
+            reporting = accounting_calendar.PeriodOptions(mode="reporting_period")
+            assert accounting_calendar.resolve(db, "riverstone", reporting, now)["period_start"] == "2028-01-15"
+        definition = {"title": "Dynamic close", "nodes": [
+            {"kind": "month_end_packet", "period_start": "2026-07-01", "period_end": "2026-07-31"},
+            {"kind": "human_review"}]}
+        assert client.put("/workflows/dynamic-close", headers=PREP, json={
+            "expected_version": 0, "definition": definition}).status_code == 201
+        route = "/workflows/dynamic-close/1/schedule"
+        options = {"every_seconds": 60, "period": {"mode": "previous_month"}}
+        result = client.post(route, headers=PREP, json=options)
+        assert result.status_code == 201, result.text
+        schedule_id = result.json()["id"]
+        assert client.post(route, headers=PREP, json=options).status_code == 409
+    engine.dispose()
+    restarted, sessions = database(url)
+    now += 60
+    scheduler.tick(sessions, now)
+    with TestClient(create_app(url, demo=True)) as client:
+        [run] = latest(client)
+        assert (run["version"], run["status"]) == (1, "awaiting_review")
+        packet_path = f"/workflow-runs/{run['id']}/close-package"
+        packet = client.get(packet_path, headers=READ).json()
+        assert packet["status"] == "awaiting_review"
+        assert (packet["packet"]["period_start"], packet["packet"]["period_end"]) == ("2028-02-01", "2028-02-29")
+        assert packet["packet"]["trial_balance"]["debits"] == packet["packet"]["trial_balance"]["credits"]
+        checkpoint = f"/workflow-runs/{run['id']}/advance"
+        assert client.post(checkpoint, headers=PREP, json={"checkpoint": 1}).status_code == 403
+        assert client.post(checkpoint, headers=APPROVER, json={"checkpoint": 1}).json()["status"] == "completed"
+        schedule = f"/workflow-schedules/{schedule_id}"
+        assert not client.post(schedule + "/disable", headers=PREP).json()["enabled"]
+        assert client.post(schedule + "/resume", headers=READ).status_code == 403
+        assert client.post(schedule + "/resume", headers=PREP).json()["enabled"]
+        scheduler.tick(sessions, now + 120)
+        assert [row["id"] for row in latest(client)] == [run["id"]]
+    restarted.dispose()

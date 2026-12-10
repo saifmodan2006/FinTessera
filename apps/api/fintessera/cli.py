@@ -11,7 +11,7 @@ import httpx
 import uvicorn
 
 from .access import AccountInput, MEMBER_ROLES, Principal, administer
-from . import client_config, invitations, oidc, organizations
+from . import accounting_calendar, client_config, invitations, oidc, organizations
 from .db import database, migrate
 from .demo import seed
 from .ledger import LedgerError, audit, lock_workspace, token_hash
@@ -94,6 +94,14 @@ def main():
     organization_commands = organization.add_subparsers(dest="operation", required=True)
     organization_commands.add_parser("create").add_argument("name")
     organization_commands.add_parser("history").add_argument("organization", type=valid_uuid)
+    zone = organization_commands.add_parser("timezone")
+    zone.add_argument("organization", type=valid_uuid)
+    zone.add_argument("timezone")
+    calendar = commands.add_parser("company-calendar", help="Set a company timezone and optional reporting window")
+    calendar.add_argument("workspace", type=valid_uuid)
+    calendar.add_argument("--timezone", help="IANA timezone. Omit to inherit the organization timezone.")
+    calendar.add_argument("--start", type=date.fromisoformat)
+    calendar.add_argument("--end", type=date.fromisoformat)
     for operation in ("grant-read", "revoke-read"):
         grant = organization_commands.add_parser(operation)
         grant.add_argument("home", type=valid_uuid)
@@ -239,7 +247,7 @@ def main():
             with sessions.begin() as db:
                 result = administer(db, args.workspace, args.username, operation=args.operation,
                                     account=account, role=args.role, days=args.days)
-        elif args.command in ("init", "demo", "organization", "invitation", "oidc-binding"):
+        elif args.command in ("init", "demo", "organization", "invitation", "oidc-binding", "company-calendar"):
             engine, sessions = database()
             migrate(engine)
             with sessions.begin() as db:
@@ -257,11 +265,15 @@ def main():
                         raise LedgerError("Configure OIDC before managing its bindings")
                     result = oidc.manage(db, provider, args.workspace, args.username, args.subject,
                                          revoke=args.operation == "revoke")
+                elif args.command == "company-calendar":
+                    result = accounting_calendar.configure_company(db, args.workspace, args.timezone, args.start, args.end)
                 elif args.operation == "create":
                     row = organizations.create(db, args.name)
                     result = {"organization": row.id, "name": row.name}
                 elif args.operation == "history":
                     result = organizations.history(db, args.organization)
+                elif args.operation == "timezone":
+                    result = organizations.configure_timezone(db, args.organization, args.timezone)
                 else:
                     result = organizations.change_read_grant(db, args.home, args.username, args.company,
                                                              enable=args.operation == "grant-read")

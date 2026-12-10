@@ -13,7 +13,7 @@ dependencies = [
   "fastapi==0.165.2", "pydantic==2.14.4", "sqlalchemy==2.1.10",
   "alembic==1.20.1", "mcp==1.30.0", "psycopg[binary]==3.3.9",
   "pypdf==7.2.0", "openpyxl==3.1.5", "defusedxml==0.7.1", "uvicorn==0.55.0", "httpx==0.29.0",
-  "typing-extensions==4.16.0", "PyJWT[crypto]==2.15.1"
+  "typing-extensions==4.16.0", "PyJWT[crypto]==2.15.1", "tzdata==2026.6"
 ]
 
 [project.scripts]

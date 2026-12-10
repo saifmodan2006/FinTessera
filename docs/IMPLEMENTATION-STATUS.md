@@ -7,6 +7,7 @@
 - Company invitations bind a single-use enrollment code to an operator-assigned company role and expire after 24 hours. Recipients set their own password in the browser.
 - Optional OIDC sign-in exchanges an authorization code with PKCE and validates the signed ID token before activating an operator-approved company membership. Existing member controls still govern session revocation. [OIDC guide](OIDC-SESSIONS.md)
 - The opt-in remote MCP process adds HTTPS, resource discovery, per-request OAuth introspection, an exact resource audience, a company-bound read scope, peer limits and redacted access outcomes. Live provider and additional client verification, self-service identity administration and an independent security review remain open. The public release is v0.8.0. [Remote MCP guide](MCP-OAUTH.md)
+- Close schedules support calendar, fiscal, configured reporting and explicit custom windows. Execution persists the resolved dates and workflow version across restart, avoids duplicate packets, and stops for independent review. Schedules can be paused or resumed and surface deadline and calendar failures in the workspace. [Close scheduling](MONTH-END-PREPARATION.md#schedule-a-close)
 
 ## 0.8.0 preview scope and verification
 
