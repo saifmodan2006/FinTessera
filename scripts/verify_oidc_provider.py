@@ -36,7 +36,7 @@ CLIENT = "fintessera-fixture"
 MCP_ORIGIN = "https://127.0.0.1:15444"
 MCP_RESOURCE = MCP_ORIGIN + "/mcp"
 MCP_CLIENT = "mcp-client-fixture"
-MCP_INTROSPECTION = "mcp-introspection-fixture"
+MCP_INTROSPECTION = MCP_RESOURCE
 
 
 class SignInForm(HTMLParser):
@@ -119,6 +119,19 @@ def check_remote(url, provider, context, certificate, private_key, metadata, use
             resource = transport.get(MCP_ORIGIN + METADATA_PATH)
             assert resource.status_code == 200 and resource.json()["resource"] == MCP_RESOURCE
         tokens = {name: mcp_token(provider, metadata, name, password, secret) for name in users}
+        with provider.client() as transport:
+            from urllib.parse import quote_plus
+
+            sample = transport.post(metadata["introspection_endpoint"],
+                                    auth=(quote_plus(MCP_INTROSPECTION), quote_plus(introspection_secret)),
+                                    data={"token": next(iter(tokens.values())), "token_type_hint": "access_token"})
+            assert sample.status_code == 200, f"Introspection returned HTTP {sample.status_code}"
+            claims = sample.json()
+            assert claims.get("active") is True, "Provider did not authorize introspection for the configured resource audience"
+            assert claims.get("aud") in (MCP_RESOURCE, [MCP_RESOURCE]), "Provider did not return an exclusive resource audience"
+            assert READ_SCOPE in claims.get("scope", "").split(), "Provider did not include the read scope"
+            assert claims.get("iss") == ISSUER, "Provider did not include the configured issuer"
+            assert str(claims.get("token_type", "")).lower() == "bearer", "Provider did not identify a bearer access token"
 
         async def inspect(name, company, token):
             headers = {"Authorization": "Bearer " + token}
