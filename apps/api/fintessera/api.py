@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
-    migration_verify, organizations, scheduler, statements, subledger, workbook_reports, workflows,
+    migration_verify, oidc, organizations, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -49,8 +49,9 @@ def run_info(run):
              "approved_by", "expires", "created", "reversal_of")}
 
 
-def create_app(url=None, *, demo=False, legacy_credentials=True):
+def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=None):
     engine, sessions = database(url)
+    provider = oidc_provider or oidc.Provider.from_environment()
 
     @asynccontextmanager
     async def lifespan(_):
@@ -124,6 +125,26 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def accept_invitation(data: invitations.Acceptance, db: Db, request: Request):
         peer = request.client.host if request.client else "unknown"
         return invitations.accept(db, data, throttle, peer)
+
+    @app.get("/auth/oidc/available")
+    def oidc_available():
+        return {"available": provider is not None}
+
+    @app.post("/auth/oidc/start")
+    def oidc_start(db: Db, request: Request):
+        if provider is None:
+            raise ledger.LedgerError("Identity provider sign-in is disabled", 404)
+        peer = request.client.host if request.client else "unknown"
+        throttle.take(peer, "oidc", "start")
+        return oidc.begin(db, provider)
+
+    @app.post("/auth/oidc/complete")
+    def oidc_complete(data: oidc.Callback, db: Db, request: Request):
+        if provider is None:
+            raise ledger.LedgerError("Identity provider sign-in is disabled", 404)
+        peer = request.client.host if request.client else "unknown"
+        throttle.take(peer, "oidc", ledger.token_hash(data.state.get_secret_value()))
+        return oidc.complete(db, provider, data)
 
     @app.post("/auth/logout")
     def logout(db: Db, actor: Actor):

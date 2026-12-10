@@ -4,7 +4,8 @@
 
 - The exact public v0.8.0 tag passed a new hosted release-candidate run, including accounting and browser checks, clean package installs and native n8n. [Baseline replay](https://github.com/saifmodan2006/FinTessera/actions/runs/48533375735)
 - The organization migration assigns existing private workspaces to individual organizations and preserves workspace IDs, journals and member sessions. Operators can provision firms and managed client companies, grant or revoke explicit read access, and review onboarding and grant history. Managed browser sessions can select an authorized company for read-only reports and exports. Existing API credentials, MCP tools and background workflows retain their original company binding. [Organization portfolio guide](ORGANIZATION-PORTFOLIOS.md)
-- Company invitations bind a single-use enrollment code to an operator-assigned company role and expire after 24 hours. Recipients set their own password in the browser. Self-service identity administration, OIDC, and remote MCP authorization remain open. The public release is v0.8.0.
+- Company invitations bind a single-use enrollment code to an operator-assigned company role and expire after 24 hours. Recipients set their own password in the browser.
+- Optional OIDC sign-in exchanges an authorization code with PKCE and validates the signed ID token before activating an operator-approved company membership. Existing member controls still govern session revocation. See the deployment requirements and fixture coverage. Self-service identity administration, deployment-specific OIDC verification and remote MCP authorization remain open. The public release is v0.8.0. [OIDC guide](OIDC-SESSIONS.md)
 
 ## 0.8.0 preview scope and verification
 

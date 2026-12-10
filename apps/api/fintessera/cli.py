@@ -11,7 +11,7 @@ import httpx
 import uvicorn
 
 from .access import AccountInput, MEMBER_ROLES, Principal, administer
-from . import client_config, invitations, organizations
+from . import client_config, invitations, oidc, organizations
 from .db import database, migrate
 from .demo import seed
 from .ledger import LedgerError, audit, lock_workspace, token_hash
@@ -105,6 +105,11 @@ def main():
     invitation.add_argument("workspace", type=valid_uuid)
     invitation.add_argument("username")
     invitation.add_argument("--role", choices=MEMBER_ROLES, default="reviewer")
+    identity_provider = commands.add_parser("oidc-binding", help="Bind a configured OIDC subject to a company member")
+    identity_provider.add_argument("operation", choices=["link", "revoke"])
+    identity_provider.add_argument("workspace", type=valid_uuid)
+    identity_provider.add_argument("username")
+    identity_provider.add_argument("subject")
     simulate = commands.add_parser("simulate", help="Simulate a journal proposal JSON file")
     simulate.add_argument("file", type=Path)
     verify = commands.add_parser("verify", help="Compare a posted journal with its approved proposal")
@@ -222,7 +227,7 @@ def main():
             with sessions.begin() as db:
                 result = administer(db, args.workspace, args.username, operation=args.operation,
                                     account=account, role=args.role, days=args.days)
-        elif args.command in ("init", "demo", "organization", "invitation"):
+        elif args.command in ("init", "demo", "organization", "invitation", "oidc-binding"):
             engine, sessions = database()
             migrate(engine)
             with sessions.begin() as db:
@@ -234,6 +239,12 @@ def main():
                 elif args.command == "invitation":
                     result = invitations.manage(db, args.workspace, args.username, role=args.role,
                                                 revoke=args.operation == "revoke")
+                elif args.command == "oidc-binding":
+                    provider = oidc.Provider.from_environment()
+                    if provider is None:
+                        raise LedgerError("Configure OIDC before managing its bindings")
+                    result = oidc.manage(db, provider, args.workspace, args.username, args.subject,
+                                         revoke=args.operation == "revoke")
                 elif args.operation == "create":
                     row = organizations.create(db, args.name)
                     result = {"organization": row.id, "name": row.name}

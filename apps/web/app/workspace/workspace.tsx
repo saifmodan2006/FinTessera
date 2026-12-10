@@ -43,17 +43,21 @@ function requestFor(token: string, company?: string): Api {
   };
 }
 
-export default function Workspace({ demo }: { demo: boolean }) {
+export default function Workspace({ demo, oidcFailed }: { demo: boolean; oidcFailed: boolean }) {
   const [token, setToken] = useState(demo ? demoReader : "");
   const [identity, setIdentity] = useState<WorkspaceIdentity>();
   const [portfolio, setPortfolio] = useState<Portfolio>();
   const [switching, setSwitching] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(oidcFailed ? "Identity provider sign-in could not be completed. Start again or contact your workspace operator." : "");
+  const [identityProvider, setIdentityProvider] = useState(false);
   const [enrollment, setEnrollment] = useState<{ workspace: string; username: string }>();
   const [signing, setSigning] = useState(false);
 
   useEffect(() => {
     let live = true;
+    if (!demo) requestFor("")<{ available: boolean }>("/auth/oidc/available")
+      .then(value => { if (live) setIdentityProvider(value.available && location.protocol === "https:"); })
+      .catch(() => {});
     if (!demo) requestFor(managed)<WorkspaceIdentity>("/workspace")
       .then(value => { if (live) { setIdentity(value); setToken(managed); } })
       .catch(() => {});
@@ -153,11 +157,25 @@ export default function Workspace({ demo }: { demo: boolean }) {
     }
   }
 
+  async function enterWithProvider() {
+    setSigning(true);
+    setError("");
+    try {
+      const signIn = await requestFor(managed)<{ authorization_url: string }>("/auth/oidc/start", { method: "POST" });
+      location.assign(signIn.authorization_url);
+    } catch (err) {
+      setError((err as Error).message);
+      setSigning(false);
+    }
+  }
+
   return <main className="login">
     <Link className="brand" href="/"><Image src="/mark.svg" width={36} height={36} alt="" /> FinTessera</Link>
     <section className="login-panel">
       <p className="eyebrow">Accounting workspace</p>
       <h1>Access your books</h1>
+      {identityProvider && <button type="button" className="button" onClick={() => void enterWithProvider()}
+        disabled={signing || !!token}>Sign in with identity provider</button>}
       <form onSubmit={enterManaged}>
         {enrollment && <p role="status" className="notice">Invitation accepted. Sign in to workspace {enrollment.workspace} as {enrollment.username}.</p>}
         <label htmlFor="member-workspace">Workspace ID</label>
