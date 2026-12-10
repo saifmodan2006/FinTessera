@@ -15,12 +15,13 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
 
   const route = path.join("/");
   const login = route === "auth/login";
+  const invite = route === "auth/accept-invitation";
   const logout = route === "auth/logout";
   const cookie = "fintessera_session";
   const session = request.cookies.get(cookie)?.value;
   const cookiesUsed = !headers.has("authorization") && !!session;
   const origin = process.env.FINTESSERA_WEB_ORIGIN ?? new URL(request.url).origin;
-  if ((login || logout || cookiesUsed) && request.method !== "GET" &&
+  if ((login || invite || logout || cookiesUsed) && request.method !== "GET" &&
       request.headers.get("origin") !== origin) {
     return NextResponse.json({ detail: "Request origin could not be verified." }, { status: 403 });
   }

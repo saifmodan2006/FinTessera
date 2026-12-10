@@ -49,6 +49,7 @@ export default function Workspace({ demo }: { demo: boolean }) {
   const [portfolio, setPortfolio] = useState<Portfolio>();
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState("");
+  const [enrollment, setEnrollment] = useState<{ workspace: string; username: string }>();
   const [signing, setSigning] = useState(false);
 
   useEffect(() => {
@@ -134,12 +135,31 @@ export default function Workspace({ demo }: { demo: boolean }) {
     }
   }
 
+  async function acceptInvitation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = Object.fromEntries(new FormData(form));
+    setSigning(true);
+    setError("");
+    try {
+      const member = await requestFor(managed)<{ workspace: string; username: string }>(
+        "/auth/accept-invitation", json(fields));
+      form.reset();
+      setEnrollment(member);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSigning(false);
+    }
+  }
+
   return <main className="login">
     <Link className="brand" href="/"><Image src="/mark.svg" width={36} height={36} alt="" /> FinTessera</Link>
     <section className="login-panel">
       <p className="eyebrow">Accounting workspace</p>
       <h1>Access your books</h1>
       <form onSubmit={enterManaged}>
+        {enrollment && <p role="status" className="notice">Invitation accepted. Sign in to workspace {enrollment.workspace} as {enrollment.username}.</p>}
         <label htmlFor="member-workspace">Workspace ID</label>
         <input id="member-workspace" name="workspace" required maxLength={40} autoComplete="off" />
         <label htmlFor="member-username">Username</label>
@@ -153,6 +173,16 @@ export default function Workspace({ demo }: { demo: boolean }) {
         <input id="credential" name="credential" type="password" required autoComplete="off" />
         <button className="button primary" disabled={!!token}>{token ? "Connecting…" : "Open workspace"} <ArrowRight size={16} aria-hidden /></button>
       </form>
+      <details>
+        <summary>Accept a company invitation</summary>
+        <form onSubmit={acceptInvitation}>
+          <label htmlFor="company-invitation">Invitation code</label>
+          <input id="company-invitation" name="invitation" type="password" required minLength={43} maxLength={43} autoComplete="off" />
+          <label htmlFor="invitation-password">Choose a password</label>
+          <input id="invitation-password" name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" />
+          <button type="submit" className="button" disabled={signing || !!token}>Accept invitation</button>
+        </form>
+      </details>
       {error && <p className="notice error" role="alert">{error}</p>}
       <Link href="/workspace?demo=1" onClick={() => { setError(""); setToken(demoReader); }}>Open synthetic demo</Link>
     </section>

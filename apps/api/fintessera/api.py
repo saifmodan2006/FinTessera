@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import (
-    access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
+    access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
     migration_verify, organizations, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
@@ -119,6 +119,11 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def login(data: access.Login, db: Db, request: Request):
         peer = request.client.host if request.client else "unknown"
         return access.login(db, data, throttle, peer)
+
+    @app.post("/auth/accept-invitation")
+    def accept_invitation(data: invitations.Acceptance, db: Db, request: Request):
+        peer = request.client.host if request.client else "unknown"
+        return invitations.accept(db, data, throttle, peer)
 
     @app.post("/auth/logout")
     def logout(db: Db, actor: Actor):

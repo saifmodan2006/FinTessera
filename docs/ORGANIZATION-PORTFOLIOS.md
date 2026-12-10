@@ -23,4 +23,15 @@ fintessera organization history ORGANIZATION_ID
 fintessera organization revoke-read HOME_WORKSPACE_ID example-accountant CLIENT_WORKSPACE_ID
 ```
 
-Revocation takes effect on subsequent requests. For revocation of the underlying sign-in, use the existing member controls. Company enrollment for preparation or approval uses separate company credentials and the existing independent approval rules. Self-service organization administration, invitations, organization-wide identity providers, and consolidation are outside this portfolio preview.
+Revocation takes effect on subsequent requests. For revocation of the underlying sign-in, use the existing member controls. Company enrollment for preparation or approval uses separate company credentials and the existing independent approval rules.
+
+## Invite a company member
+
+The database operator can issue a one-time enrollment code for a specific member and company role. Deliver the code through an authorized private channel. The recipient selects **Accept a company invitation** on the workspace sign-in screen and sets a password. The code expires after 24 hours and the operator can revoke it before use.
+
+```sh
+fintessera invitation issue WORKSPACE_ID example-reviewer --role reviewer
+fintessera invitation revoke WORKSPACE_ID example-reviewer
+```
+
+Self-service organization administration, organization-wide identity providers, and consolidation remain outside this portfolio preview.

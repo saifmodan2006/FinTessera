@@ -11,7 +11,7 @@ import httpx
 import uvicorn
 
 from .access import AccountInput, MEMBER_ROLES, Principal, administer
-from . import client_config, organizations
+from . import client_config, invitations, organizations
 from .db import database, migrate
 from .demo import seed
 from .ledger import LedgerError, audit, lock_workspace, token_hash
@@ -100,6 +100,11 @@ def main():
     member.add_argument("username")
     member.add_argument("--role", choices=MEMBER_ROLES, default="reviewer")
     member.add_argument("--days", type=int, default=30, help="Read-only API credential lifetime")
+    invitation = commands.add_parser("invitation", help="Issue or revoke a company invitation as the database operator")
+    invitation.add_argument("operation", choices=["issue", "revoke"])
+    invitation.add_argument("workspace", type=valid_uuid)
+    invitation.add_argument("username")
+    invitation.add_argument("--role", choices=MEMBER_ROLES, default="reviewer")
     simulate = commands.add_parser("simulate", help="Simulate a journal proposal JSON file")
     simulate.add_argument("file", type=Path)
     verify = commands.add_parser("verify", help="Compare a posted journal with its approved proposal")
@@ -217,7 +222,7 @@ def main():
             with sessions.begin() as db:
                 result = administer(db, args.workspace, args.username, operation=args.operation,
                                     account=account, role=args.role, days=args.days)
-        elif args.command in ("init", "demo", "organization"):
+        elif args.command in ("init", "demo", "organization", "invitation"):
             engine, sessions = database()
             migrate(engine)
             with sessions.begin() as db:
@@ -226,6 +231,9 @@ def main():
                     result = {"workspace": "riverstone", "synthetic": True}
                 elif args.command == "init":
                     result = provision(db, args)
+                elif args.command == "invitation":
+                    result = invitations.manage(db, args.workspace, args.username, role=args.role,
+                                                revoke=args.operation == "revoke")
                 elif args.operation == "create":
                     row = organizations.create(db, args.name)
                     result = {"organization": row.id, "name": row.name}
