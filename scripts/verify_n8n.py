@@ -46,7 +46,6 @@ def execute(pack: Path, scratch: Path):
     request(ORIGIN, route, token=PREP, method="PUT", status=201,
             payload={"definition": definition, "expected_version": 0})
     close = request(ORIGIN, route + "/1/start", token=PREP, payload=b"", status=201)
-    request(ORIGIN, f"/workflow-runs/{close['id']}/advance", token=PREP, payload={"checkpoint": 0})
     request(ORIGIN, "/reports/cash-flow/policies", token=PREP, method="PUT", status=201, payload={
         "expected_version": 0, "rules": {"cash_accounts": ["1000"], "account_activity": {"1100": "operating"}},
     })
@@ -54,6 +53,7 @@ def execute(pack: Path, scratch: Path):
         "expected_version": 0, "definition": {"title": "July test budget", "year_start": "2026-04-01",
         "granularity": "monthly", "lines": [{"account": "4000", "month": 4, "amount_minor": 2_000_000}]},
     })
+    request(ORIGIN, f"/workflow-runs/{close['id']}/advance", token=PREP, payload={"checkpoint": 0})
     for example in sorted(EXAMPLES.glob("*.json")):
         workflow = json.loads(example.read_text())
         for node in workflow["nodes"]:

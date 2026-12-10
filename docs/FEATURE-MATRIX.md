@@ -1,5 +1,15 @@
 # Feature matrix
 
+## 0.10.0 developer preview
+
+| Surface | Working in this preview | Remaining |
+| --- | --- | --- |
+| Fixed assets | Immutable asset policy, straight-line and reducing-balance schedules, capitalization, transfers, disposal, retirement and ledger reconciliation | Prospective estimate changes, impairment, revaluation, professional policy approval |
+| Inventory | Moving average by company and SKU, warehouse quantities, partial returns, and approved COGS and adjustments | FIFO, lot tracking, and separate warehouse cost pools |
+| Accounting cases | Versioned assignment, evidence, independent resolution, reopening and extraction from current close packets | Automated routing rules and notification delivery |
+| Foreign bank | Normalized statements, exact original and INR matching, separate fees and refunds, residual review and exclusive claims | Provider-native imports, separate foreign bank GL accounts and automated residual adjustment |
+| Month-end | Includes configured fixed assets, inventory and direct cash-flow checks | Hosted collection, additional automated evidence ingestion and policy review |
+
 ## 0.9.0 developer preview
 
 | Surface | Working in the preview | Remaining |

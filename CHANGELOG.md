@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 developer preview
+
+- Add fixed asset capitalization, dated depreciation schedules, location transfers, disposal, retirement and reviewed reversals.
+- Add company-level moving weighted-average inventory, warehouse quantities, posted COGS, partial returns and ledger reconciliation.
+- Add versioned accounting cases with assignment, supporting evidence, independent resolution and reopening. Current close packets can create cases.
+- Add foreign statement imports with exact approved conversions and grouped reconciliation in original currency and INR.
+- Add fixed-asset and inventory skills and read-only MCP tools for the four accounting modules.
+
 ## 0.9.0 developer preview
 
 - Group managed company workspaces into organizations with explicit read grants, delegated grant management and single-use company invitations.

@@ -478,6 +478,8 @@ def main():
         if args.preview:
             result["customer_close"] = customer_close_scenario(api)
             result["net_settlement"] = net_settlement_scenario(api)
+            from accounting_modules_acceptance import run as verify_accounting_modules
+            result["accounting_modules"] = verify_accounting_modules(api)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"Acceptance passed in {time.perf_counter() - started:.2f}s. Evidence: {args.output}")

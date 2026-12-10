@@ -9,6 +9,50 @@ async function demo(page: Page) {
   await expect(page.getByText("Operating bank", { exact: true })).toBeVisible();
 }
 
+test("opens new accounting modules with visible company evidence", async ({page}, testInfo) => {
+  await demo(page);
+  const preparer = { Authorization: "Bearer paper-and-ink" };
+  const approver = { Authorization: "Bearer second-pair-of-eyes" };
+  const save = async (route: string, data: unknown, headers = preparer) => {
+    const response = await page.request.post("/api/books" + route, {data, headers});
+    expect([201, 409]).toContain(response.status());
+  };
+  await save("/assets/categories", {code:"browser-equipment", name:"Browser equipment", cost:"1521",
+    accumulated:"1592", depreciation:"5121", disposal_loss:"5122", disposal_gain:"4121"});
+  await save("/assets", {reference:"BROWSER-ASSET-1", name:"Browser lathe", category:"browser-equipment",
+    acquired:"2026-09-01", available:"2026-09-01", cost_minor:12000000, residual_minor:1200000,
+    life_years:5, method:"straight_line", location:"Browser workshop"});
+  await save("/inventory/products", {sku:"browser-stock", name:"Browser stock", unit:"each", quantity_digits:0,
+    control:"1321", cogs:"5221", variance:"5222"});
+  await save("/accounting-cases", {category:"bank", severity:"medium", title:"Browser evidence review",
+    period_start:"2026-09-01", period_end:"2026-09-30", sources:[{kind:"bank", reference:"bank-018"}], notes:"Verify the bank source."});
+  await save("/fx/rates", {booked:"2026-09-01", currency:"USD", inr_per_unit:"82", source:"Browser synthetic rate"}, approver);
+  await save("/bank/foreign/import", {rows:[{booked:"2026-09-01", currency:"USD", direction:"credit",
+    reference:"browser-foreign-bank", amount:"39.00"}]});
+  await page.getByRole("link", {name:"Fixed assets", exact:true}).click();
+  await page.getByLabel("Through date").fill("2026-09-30");
+  await expect(page.getByRole("row", {name:/Browser lathe/})).toBeVisible();
+  await page.getByRole("button", {name:"Inspect BROWSER-ASSET-1"}).click();
+  await expect(page.getByText(/Unposted depreciation/)).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("fixed-assets-desktop.png"), fullPage:true});
+  await page.getByRole("link", {name:"Foreign bank", exact:true}).click();
+  await page.getByLabel("Start date").fill("2026-09-01");
+  await page.getByLabel("End date").fill("2026-09-30");
+  await page.getByRole("button", {name:"Show foreign activity"}).click();
+  await expect(page.getByText(/browser-foreign-bank.*USD 39.00/)).toBeVisible();
+  await page.getByRole("link", {name:"Exceptions", exact:true}).click();
+  await page.getByRole("button", {name:"Browser evidence review", exact:true}).click();
+  await expect(page.getByText("Verify the bank source.", {exact:true})).toBeVisible();
+  await page.getByRole("link", {name:"Inventory", exact:true}).click();
+  await page.getByLabel("Through date").fill("2026-09-30");
+  await expect(page.getByRole("row", {name:/browser-stock.*Browser stock/})).toBeVisible();
+  await page.setViewportSize({width:390, height:844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const audit = await new AxeBuilder({page}).include("#main-content").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(audit.violations).toEqual([]);
+  await page.screenshot({path:testInfo.outputPath("inventory-mobile.png"), fullPage:true});
+});
+
 test("managed company switching applies the selected ledger scope", async ({ page }, testInfo) => {
   const raw = process.env.FINTESSERA_BROWSER_PORTFOLIO;
   test.skip(!raw, "Requires the isolated managed portfolio fixture");
