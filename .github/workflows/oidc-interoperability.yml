@@ -1,6 +1,8 @@
 name: Isolated OpenID Connect interoperability
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/live-oidc-verification]
 permissions:
   contents: read
 jobs:

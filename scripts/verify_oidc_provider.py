@@ -54,7 +54,7 @@ def redeem(api, transport, username, password):
     assert result.status_code == 200
     attempt = result.json()
     form = SignInForm()
-    form.parse(transport.get(attempt["authorization_url"]).text)
+    form.feed(transport.get(attempt["authorization_url"]).text)
     assert form.action is not None and form.action.startswith(ISSUER + "/")
     login = transport.post(form.action, data={"username": username, "password": password})
     assert login.status_code in (302, 303), f"Provider authorization returned HTTP {login.status_code}"
