@@ -1,5 +1,6 @@
 """Bounded exact reconciliation with explicit, reversible approver claims."""
 
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import date
 from heapq import nsmallest
@@ -19,6 +20,8 @@ from .subledger import active_journals
 GROUP_LIMIT = 3
 ROW_LIMIT = 20
 DATE_WINDOW = 3
+MAX_DATE_WINDOW = 14
+MAX_TOLERANCE = 50_000
 RESULT_LIMIT = 20
 
 
@@ -55,6 +58,8 @@ class JournalClaim(Base):
 class MatchSelection(Input):
     bank_references: Annotated[list[Reference], Field(min_length=1, max_length=GROUP_LIMIT)]
     journal_ids: Annotated[list[UUID], Field(min_length=1, max_length=GROUP_LIMIT)]
+    date_window_days: Annotated[int, Field(strict=True, ge=0, le=MAX_DATE_WINDOW)] = DATE_WINDOW
+    allow_mixed_sign: Annotated[bool, Field(strict=True)] = False
 
 
 class ReleaseMatch(Input):
@@ -89,46 +94,54 @@ def available_cash(tenant):
             .group_by(active.c.id, active.c.booked)).subquery()
 
 
-def proposal(rows, journals):
+def proposal(rows, journals, date_window, allow_mixed_sign):
     banks = [{"reference": row.reference, "booked": row.booked.isoformat(), "amount_minor": row.amount,
               "memo": row.memo} for row in sorted(rows, key=lambda row: row.reference)]
     cash = [{"journal_id": identifier, "booked": booked.isoformat(), "amount_minor": int(amount)}
             for identifier, booked, amount in sorted(journals)]
-    residual = sum(row["amount_minor"] for row in banks) - sum(row["amount_minor"] for row in cash)
+    bank_net = sum(row["amount_minor"] for row in banks)
+    cash_net = sum(row["amount_minor"] for row in cash)
+    residual = bank_net - cash_net
+    mixed_sign = any(row["amount_minor"] > 0 for row in banks + cash) and any(
+        row["amount_minor"] < 0 for row in banks + cash)
     days = [row.booked for row in rows] + [booked for _, booked, _ in journals]
     span = (max(days) - min(days)).days
     return {"bank_rows": banks, "cash_journals": cash, "currency": "INR", "residual_minor": residual,
+            "bank_net_minor": bank_net, "cash_net_minor": cash_net, "mixed_sign": mixed_sign,
+            "date_window_days": date_window, "allow_mixed_sign": allow_mixed_sign,
             "date_span_days": span, "confirmable": residual == 0,
-            "reason": "Equal signed cash and bank totals" if residual == 0 else "Signed totals differ within the requested tolerance"}
+            "reason": ("Fees, refunds and receipts can net to the same signed total" if mixed_sign
+                       else "Equal signed cash and bank totals") if residual == 0
+            else "Signed totals differ within the requested tolerance"}
 
 
-def strictly_within_window(rows, journals):
-    booked = [row.booked for row in rows] + [day for _, day, _ in journals]
-    return (max(booked) - min(booked)).days <= DATE_WINDOW
-
-
-def proposals(db, tenant, reference, tolerance):
+def proposals(db, tenant, reference, tolerance, date_window=DATE_WINDOW, allow_mixed_sign=False):
     anchor = db.get(BankRow, (tenant, reference.casefold()))
     if anchor is None:
         raise ledger.LedgerError("Bank record not found", 404)
     available = available_bank(tenant)
     if db.scalar(available.where(BankRow.reference == anchor.reference)) is None:
         return {"proposals": [], "truncated": False}
-    low = date.fromordinal(max(date.min.toordinal(), anchor.booked.toordinal() - DATE_WINDOW))
-    high = date.fromordinal(min(date.max.toordinal(), anchor.booked.toordinal() + DATE_WINDOW))
+    low = date.fromordinal(max(date.min.toordinal(), anchor.booked.toordinal() - date_window))
+    high = date.fromordinal(min(date.max.toordinal(), anchor.booked.toordinal() + date_window))
     cash = available_cash(tenant)
     positive = anchor.amount > 0
-    bank_candidates = list(db.scalars(available.where(
-        BankRow.reference != anchor.reference, BankRow.booked.between(low, high),
-        BankRow.amount > 0 if positive else BankRow.amount < 0)
-        .order_by(BankRow.booked, BankRow.reference).limit(ROW_LIMIT + 1)))
-    cash_candidates = db.execute(select(cash).where(cash.c.booked.between(low, high),
-                                 cash.c.amount > 0 if positive else cash.c.amount < 0)
+    bank_query = available.where(BankRow.reference != anchor.reference, BankRow.booked.between(low, high), BankRow.amount != 0)
+    cash_query = select(cash).where(cash.c.booked.between(low, high), cash.c.amount != 0)
+    if not allow_mixed_sign:
+        bank_query = bank_query.where(BankRow.amount > 0 if positive else BankRow.amount < 0)
+        cash_query = cash_query.where(cash.c.amount > 0 if positive else cash.c.amount < 0)
+    bank_candidates = list(db.scalars(bank_query.order_by(BankRow.booked, BankRow.reference).limit(ROW_LIMIT + 1)))
+    cash_candidates = db.execute(cash_query
                                  .order_by(cash.c.booked, cash.c.id).limit(ROW_LIMIT + 1)).all()
     by_total = defaultdict(list)
     for size in range(1, GROUP_LIMIT + 1):
         for group in combinations(cash_candidates[:ROW_LIMIT], size):
-            by_total[sum(int(item[2]) for item in group)].append(group)
+            total = sum(int(item[2]) for item in group)
+            if total:
+                dates = [day for _, day, _ in group]
+                by_total[total].append((min(dates), max(dates), group))
+    totals = sorted(by_total)
     ties = defaultdict(int)
 
     def candidates():
@@ -136,17 +149,22 @@ def proposals(db, tenant, reference, tolerance):
             for extras in combinations(bank_candidates[:ROW_LIMIT], size):
                 rows = (anchor, *extras)
                 total = sum(row.amount for row in rows)
-                for delta in range(-tolerance, tolerance + 1):
-                    for group in by_total.get(total + delta, ()):
-                        dates = [row.booked for row in rows] + [day for _, day, _ in group]
-                        span = (max(dates) - min(dates)).days
-                        if span <= DATE_WINDOW:
-                            score = (abs(delta), span, len(rows) + len(group))
+                if not total:
+                    continue
+                dates = [row.booked for row in rows]
+                first, last = min(dates), max(dates)
+                lower, upper = (max(1, total - tolerance), total + tolerance) if total > 0 else (
+                    total - tolerance, min(-1, total + tolerance))
+                for cash_total in totals[bisect_left(totals, lower):bisect_right(totals, upper)]:
+                    for group_start, group_end, group in by_total[cash_total]:
+                        span = (max(last, group_end) - min(first, group_start)).days
+                        if span <= date_window:
+                            score = (abs(total - cash_total), span, len(rows) + len(group))
                             ties[score] += 1
                             yield score, rows, group
 
     scored = nsmallest(RESULT_LIMIT + 1, candidates(), key=lambda match: match[0])
-    return {"proposals": [proposal(rows, group) | {"ambiguous": ties[score] > 1}
+    return {"proposals": [proposal(rows, group, date_window, allow_mixed_sign) | {"ambiguous": ties[score] > 1}
                           for score, rows, group in scored[:RESULT_LIMIT]],
             "truncated": len(scored) > RESULT_LIMIT or max(len(bank_candidates), len(cash_candidates)) > ROW_LIMIT}
 
@@ -164,11 +182,11 @@ def confirm(db, actor, selection):
     if len(rows) != len(references) or len(journals) != len(journal_ids):
         raise ledger.LedgerError("The selected bank records or journals are unavailable", 409)
     amounts = [row.amount for row in rows] + [amount for _, _, amount in journals]
-    if not (all(amount > 0 for amount in amounts) or all(amount < 0 for amount in amounts)):
-        raise ledger.LedgerError("All amounts in a reconciliation must have the same direction", 409)
-    evidence = proposal(rows, journals)
-    if not evidence["confirmable"] or not strictly_within_window(rows, journals):
-        raise ledger.LedgerError("Selected bank and cash totals must balance within three calendar days", 409)
+    evidence = proposal(rows, journals, selection.date_window_days, selection.allow_mixed_sign)
+    if 0 in amounts or not evidence["bank_net_minor"] or (evidence["mixed_sign"] and not selection.allow_mixed_sign):
+        raise ledger.LedgerError("Require nonzero amounts and explicitly allow mixed directions for a net settlement", 409)
+    if not evidence["confirmable"] or evidence["date_span_days"] > selection.date_window_days:
+        raise ledger.LedgerError("Selected bank and cash totals must balance within the selected date window", 409)
     batch = MatchBatch(tenant=actor.tenant, id=str(uuid4()), status="matched", evidence=evidence)
     db.add(batch)
     db.flush()

@@ -4,11 +4,11 @@ from tests.test_accounting import APPROVER, OTHER, PREP, READ, approve, client, 
 from tests.test_subledger import settle
 
 
-def cash(client, label, amount):
+def cash(client, label, amount, booked="2026-07-22"):
+    lines = ([{"account": "1000", "debit": amount}, {"account": "4000", "credit": amount}] if amount > 0
+             else [{"account": "5000", "debit": -amount}, {"account": "1000", "credit": -amount}])
     result = client.post("/runs", headers=PREP, json={"reference": label, "proposal": {
-        "booked": "2026-07-22", "memo": label, "lines": [
-            {"account": "1000", "debit": amount}, {"account": "4000", "credit": amount},
-        ],
+        "booked": booked, "memo": label, "lines": lines,
     }})
     assert result.status_code == 201, result.text
     return settle(client, result.json())["id"]
@@ -23,7 +23,7 @@ def test_bounded_many_to_many_match_release_and_reversal(client):
     assert client.post("/bank/import", headers={**PREP, "Content-Type": "text/csv"}, content=csv).status_code == 201
     path = "/bank/reconciliation-proposals?reference=batch-a"
     assert client.get(path, headers=OTHER).status_code == 404
-    assert client.get(path + "&tolerance_minor=101", headers=READ).status_code == 422
+    assert client.get(path + "&tolerance_minor=50001", headers=READ).status_code == 422
     found = client.get(path, headers=READ)
     assert found.status_code == 200, found.text
     option = next(item for item in found.json()["proposals"] if len(item["cash_journals"]) == 2)
@@ -58,6 +58,31 @@ def test_bounded_many_to_many_match_release_and_reversal(client):
     assert client.post(batch_path + "/release", headers=APPROVER, json=reason).status_code == 409
     assert execute(client, reversal, token).status_code == 200
     assert client.post(match, headers=APPROVER, json=selection).status_code == 409
+
+
+def test_net_settlement_includes_posted_fee_and_requires_explicit_confirmation(client):
+    gross = cash(client, "Web storefront receipts", 12500, "2026-07-20")
+    fee = cash(client, "Web storefront bank charge", -550, "2026-07-24")
+    raw = b"reference,booked,amount,memo\nNET-001,2026-07-25,119.50,Web storefront payout\n"
+    assert client.post("/bank/import", headers={**PREP, "Content-Type": "text/csv"}, content=raw).status_code == 201
+    query = "/bank/reconciliation-proposals?reference=net-001"
+    assert client.get(query, headers=READ).json()["proposals"] == []
+    assert client.get(query + "&date_window_days=5", headers=READ).json()["proposals"] == []
+    assert client.get(query + "&allow_mixed_sign=true", headers=READ).json()["proposals"] == []
+    found = client.get(query + "&allow_mixed_sign=true&date_window_days=5", headers=READ)
+    assert found.status_code == 200, found.text
+    [item] = found.json()["proposals"]
+    assert item["bank_net_minor"] == item["cash_net_minor"] == 11950
+    assert item["confirmable"] and item["mixed_sign"] and item["date_span_days"] == 5
+    payload = {"bank_references": ["net-001"], "journal_ids": [gross, fee], "date_window_days": 5}
+    path = "/bank/match-batches"
+    assert client.post(path, headers=APPROVER, json=payload).status_code == 409
+    payload["allow_mixed_sign"] = True
+    assert client.post(path, headers=PREP, json=payload).status_code == 403
+    accepted = client.post(path, headers=APPROVER, json=payload)
+    assert accepted.status_code == 201, accepted.text
+    assert accepted.json()["evidence"]["cash_net_minor"] == 11950
+    assert client.post(path, headers=APPROVER, json=payload).status_code == 409
 
 
 def test_legacy_match_must_be_released_before_reversal_and_cannot_reuse_reversed_cash(client):

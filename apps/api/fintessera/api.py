@@ -375,8 +375,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
 
     @app.get("/bank/reconciliation-proposals")
     def reconciliation_proposals(reference: Reference, db: Db, actor: Actor,
-                                 tolerance_minor: Annotated[int, Query(ge=0, le=100)] = 0):
-        return bank_reconciliation.proposals(db, actor.tenant, reference, tolerance_minor)
+                                 tolerance_minor: Annotated[int, Query(ge=0, le=bank_reconciliation.MAX_TOLERANCE)] = 0,
+                                 date_window_days: Annotated[int, Query(ge=0, le=bank_reconciliation.MAX_DATE_WINDOW)] = bank_reconciliation.DATE_WINDOW,
+                                 allow_mixed_sign: bool = False):
+        return bank_reconciliation.proposals(db, actor.tenant, reference, tolerance_minor, date_window_days, allow_mixed_sign)
 
     @app.post("/bank/match-batches", status_code=201)
     def confirm_bank_batch(data: bank_reconciliation.MatchSelection, db: Db, actor: Actor):

@@ -10,11 +10,15 @@ type Match = {
   bank_rows: { reference: string; booked: string; amount_minor: number }[];
   cash_journals: { journal_id: string; booked: string; amount_minor: number }[];
   date_span_days: number; residual_minor: number; confirmable: boolean; ambiguous?: boolean; reason: string;
+  bank_net_minor?: number; cash_net_minor?: number; mixed_sign?: boolean;
+  date_window_days?: number; allow_mixed_sign?: boolean;
 };
 
 function MatchEvidence({ match }: { match: Match }) {
   return <>
     <p>{match.reason} · {match.date_span_days} days · {money(match.residual_minor)} difference</p>
+    {match.mixed_sign && match.bank_net_minor !== undefined && match.cash_net_minor !== undefined &&
+      <p>Net bank {money(match.bank_net_minor)} · Net cash {money(match.cash_net_minor)}</p>}
     {match.ambiguous && <p>Other proposals have the same ranking. Check the source records before confirming.</p>}
     <ul>{match.bank_rows.map(bank => <li key={bank.reference}>
       Bank {bank.reference} · {bank.booked} · {money(bank.amount_minor)}
@@ -28,7 +32,7 @@ function MatchEvidence({ match }: { match: Match }) {
 export function BankBatchReview({ row, api, approver, version, refresh }: {
   row: Bank; api: Api; approver: boolean; version: number; refresh: () => void;
 }) {
-  const [tolerance, setTolerance] = useState<number>();
+  const [searchQuery, setSearchQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -41,7 +45,7 @@ export function BankBatchReview({ row, api, approver, version, refresh }: {
     try {
       await api(path, json(payload));
       setNotice(message);
-      setTolerance(undefined);
+      setSearchQuery("");
       setReleaseReason("");
       refresh();
     } catch (issue) { setError((issue as Error).message); }
@@ -50,7 +54,9 @@ export function BankBatchReview({ row, api, approver, version, refresh }: {
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setTolerance(Number(new FormData(event.currentTarget).get("tolerance")));
+    const form = new FormData(event.currentTarget);
+    setSearchQuery(new URLSearchParams({reference: row.reference, tolerance_minor: String(form.get("tolerance")),
+      date_window_days: String(form.get("dateWindow")), allow_mixed_sign: String(form.has("mixedSign"))}).toString());
   }
 
   function releaseForm(path: string) {
@@ -77,11 +83,13 @@ export function BankBatchReview({ row, api, approver, version, refresh }: {
       releaseForm(`/bank/release-match?${new URLSearchParams({ reference: row.reference })}`)}
     {row.status !== "Matched" && <>
       <form className="toolstrip" onSubmit={search}>
-        <label>Amount tolerance in paise<input name="tolerance" type="number" min={0} max={100} defaultValue={0} required /></label>
+        <label>Amount tolerance in paise<input name="tolerance" type="number" min={0} max={50000} defaultValue={0} required /></label>
+        <label>Date window in days<input name="dateWindow" type="number" min={0} max={14} defaultValue={3} required /></label>
+        <label><input name="mixedSign" type="checkbox" /> Include mixed-sign settlements</label>
         <button className="button" disabled={busy}>Find grouped matches</button>
       </form>
-      {tolerance !== undefined && <Resource<{ proposals: Match[]; truncated: boolean }> api={api} version={version}
-        path={`/bank/reconciliation-proposals?${new URLSearchParams({ reference: row.reference, tolerance_minor: String(tolerance) })}`}>
+      {searchQuery && <Resource<{ proposals: Match[]; truncated: boolean }> api={api} version={version}
+        path={`/bank/reconciliation-proposals?${searchQuery}`}>
         {result => <>
           {result.truncated && <p>Showing ranked results from a limited search.</p>}
           {!result.proposals.length && <p>No matches found within the amount and date limits.</p>}
@@ -91,7 +99,8 @@ export function BankBatchReview({ row, api, approver, version, refresh }: {
             return <div className="candidate" key={[...banks, ...journals].join(",")}>
               <MatchEvidence match={match} />
               {approver && match.confirmable && <button className="button primary" type="button" disabled={busy} onClick={() =>
-                update("/bank/match-batches", { bank_references: banks, journal_ids: journals }, "Reconciliation confirmed.")
+                update("/bank/match-batches", { bank_references: banks, journal_ids: journals,
+                  date_window_days: match.date_window_days, allow_mixed_sign: match.allow_mixed_sign }, "Reconciliation confirmed.")
               }>Confirm reconciliation</button>}
             </div>;
           })}
