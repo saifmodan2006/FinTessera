@@ -1,0 +1,12 @@
+{
+  "id": "FinTesseraPlan01",
+  "name": "FinTessera cash flow and budget",
+  "active": false,
+  "nodes": [
+    {"id":"80cc407b-61a5-495b-91bb-b7f81c621c39","name":"Start","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+    {"id":"95021ac7-cc3e-4cb4-b9c6-5b888945d35c","name":"Get direct cash flow","type":"n8n-nodes-fintessera.finTessera","typeVersion":1,"position":[240,-80],"parameters":{"operation":"cashFlow","periodStart":"2026-07-01","periodEnd":"2026-07-31","cashPolicyVersion":1}},
+    {"id":"7183e5f9-ed66-4683-bfc4-a8e6dac88486","name":"Get budget variance","type":"n8n-nodes-fintessera.finTessera","typeVersion":1,"position":[240,80],"parameters":{"operation":"budget","budgetId":"n8n-plan","budgetVersion":1,"budgetMonth":4}}
+  ],
+  "connections": {"Start":{"main":[[{"node":"Get direct cash flow","type":"main","index":0},{"node":"Get budget variance","type":"main","index":0}]]}},
+  "settings": {"executionOrder":"v1"}
+}
