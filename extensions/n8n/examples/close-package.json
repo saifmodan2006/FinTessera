@@ -1,0 +1,11 @@
+{
+  "id": "FinTesseraClose1",
+  "name": "FinTessera close package",
+  "active": false,
+  "nodes": [
+    {"id":"83e443d0-a925-4d87-9d41-65706ca214e2","name":"Start","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+    {"id":"f9c89a3c-4831-43aa-90bd-dfe07baeca78","name":"Get dated close package","type":"n8n-nodes-fintessera.finTessera","typeVersion":1,"position":[240,0],"parameters":{"operation":"close","identifier":""}}
+  ],
+  "connections": {"Start":{"main":[[{"node":"Get dated close package","type":"main","index":0}]]}},
+  "settings": {"executionOrder":"v1"}
+}
