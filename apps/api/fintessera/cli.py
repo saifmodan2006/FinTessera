@@ -10,11 +10,11 @@ import sys
 import httpx
 import uvicorn
 
-from .access import AccountInput, MEMBER_ROLES, administer
-from . import client_config
+from .access import AccountInput, MEMBER_ROLES, Principal, administer
+from . import client_config, organizations
 from .db import database, migrate
 from .demo import seed
-from .ledger import LedgerError, token_hash
+from .ledger import LedgerError, audit, lock_workspace, token_hash
 from .models import Account, Identity, Period, Workspace
 from .setup_check import PROFILES
 
@@ -84,6 +84,16 @@ def main():
     init.add_argument("--start", type=date.fromisoformat, required=True)
     init.add_argument("--end", type=date.fromisoformat, required=True)
     init.add_argument("--managed", action="store_true", help="Create a workspace for managed members without legacy tokens")
+    init.add_argument("--organization", type=valid_uuid, help="Open a new managed company in this organization")
+    organization = commands.add_parser("organization", help="Manage organizations as the local database operator")
+    organization_commands = organization.add_subparsers(dest="operation", required=True)
+    organization_commands.add_parser("create").add_argument("name")
+    organization_commands.add_parser("history").add_argument("organization", type=valid_uuid)
+    for operation in ("grant-read", "revoke-read"):
+        grant = organization_commands.add_parser(operation)
+        grant.add_argument("home", type=valid_uuid)
+        grant.add_argument("username")
+        grant.add_argument("company", type=valid_uuid)
     member = commands.add_parser("member", help="Manage members as the local database operator")
     member.add_argument("operation", choices=["enroll", "reset", "disable", "revoke", "api", "draft-api"])
     member.add_argument("workspace", type=valid_uuid)
@@ -207,15 +217,23 @@ def main():
             with sessions.begin() as db:
                 result = administer(db, args.workspace, args.username, operation=args.operation,
                                     account=account, role=args.role, days=args.days)
-        elif args.command in ("init", "demo"):
+        elif args.command in ("init", "demo", "organization"):
             engine, sessions = database()
             migrate(engine)
             with sessions.begin() as db:
                 if args.command == "demo":
                     seed(db)
                     result = {"workspace": "riverstone", "synthetic": True}
-                else:
+                elif args.command == "init":
                     result = provision(db, args)
+                elif args.operation == "create":
+                    row = organizations.create(db, args.name)
+                    result = {"organization": row.id, "name": row.name}
+                elif args.operation == "history":
+                    result = organizations.history(db, args.organization)
+                else:
+                    result = organizations.change_read_grant(db, args.home, args.username, args.company,
+                                                             enable=args.operation == "grant-read")
         else:
             result = request(args)
         print(json.dumps(result, indent=2))
@@ -241,15 +259,25 @@ def provision(db, args):
     if not 1 <= len(args.name.strip()) <= 120 or args.start > args.end:
         raise LedgerError("Provide a workspace name and a valid open date range")
     tenant = str(uuid4())
+    organization_id = getattr(args, "organization", None)
+    if organization_id:
+        if not getattr(args, "managed", False):
+            raise LedgerError("Add --managed when onboarding a company into an existing organization")
+        organizations.require_organization(db, organization_id)
+    else:
+        organization_id = organizations.create(db, args.name, identifier=tenant).id
     db.add(Workspace(id=tenant, name=args.name.strip(), currency="INR", synthetic=False))
     db.flush()
+    db.add(organizations.Company(tenant=tenant, organization=organization_id))
+    operator = Principal(tenant, "local-database-operator", "reader", "", "operator", "administrator")
+    audit(db, operator, lock_workspace(db, tenant), "company_onboarded", tenant, organization=organization_id)
     db.add(Period(tenant=tenant, start=args.start, end=args.end, locked=False))
     db.add_all(Account(tenant=tenant, code=code, name=name, kind=kind) for code, name, kind in (
         ("1000", "Operating bank", "asset"), ("1100", "Trade receivables", "asset"),
         ("2000", "Trade payables", "liability"), ("3000", "Owner capital", "equity"),
         ("4000", "Sales revenue", "revenue"), ("5000", "Operating expenses", "expense")))
     if getattr(args, "managed", False):
-        return {"workspace": tenant, "mode": "managed"}
+        return {"workspace": tenant, "mode": "managed", "organization": organization_id}
     tokens = {role: token_urlsafe(32) for role in ("preparer", "approver", "reader")}
     db.add_all(Identity(tenant=tenant, name=role, role=role, token_hash=token_hash(token))
                for role, token in tokens.items())

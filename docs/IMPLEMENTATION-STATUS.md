@@ -1,5 +1,10 @@
 # Implementation status
 
+## Organization portfolio development
+
+- The organization migration assigns existing private workspaces to individual organizations and preserves workspace IDs, journals and member sessions. Operators can provision firms and managed client companies, grant or revoke explicit read access, and review onboarding and grant history. Managed browser sessions can select an authorized company for read-only reports and exports. Existing API credentials, MCP tools and background workflows retain their original company binding. [Organization portfolio guide](ORGANIZATION-PORTFOLIOS.md)
+- This increment covers operator-managed company read access. Self-service identity administration, invitations, OIDC, and remote MCP authorization remain open. The public release is v0.8.0.
+
 ## 0.8.0 preview scope and verification
 
 - GitHub published the preview from `b665f861cf7fbfde83c7edb6ea2b5b44045c9257`. All 16 files in the manifest matched after anonymous download, and the downloaded SDK installed successfully. The release runner verified the wheel, SDK, skill bundle, MCP startup and native n8n 0.2.0 tarball. [Public release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.8.0) · [Release acceptance](https://github.com/saifmodan2006/FinTessera/actions/runs/48529931941)

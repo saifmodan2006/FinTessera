@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
-    migration_verify, scheduler, statements, subledger, workbook_reports, workflows,
+    migration_verify, organizations, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -74,6 +74,11 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def identity(db: Db, request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
         actor = ledger.authenticate(db, credentials.credentials if credentials else "",
                                    demo=demo, legacy=legacy_credentials)
+        companies = request.headers.getlist("x-fintessera-company")
+        if companies:
+            if len(companies) != 1:
+                raise ledger.LedgerError("Select one company per request", 422)
+            return organizations.select_company(db, actor, companies[0], request.method)
         if isinstance(actor, access.Principal) and actor.scope == "journal:draft" and request.method != "GET":
             raise ledger.LedgerError("Use the controlled MCP proposal tool with this credential", 403)
         return actor
@@ -127,7 +132,12 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         ws = db.get(Workspace, actor.tenant)
         return {"id": ws.id, "name": ws.name, "currency": ws.currency,
                 "synthetic": ws.synthetic, "user": actor.name, "role": actor.role,
-                **({"member_role": actor.member_role} if isinstance(actor, access.Principal) else {})}
+                **({"member_role": actor.member_role} if isinstance(actor, access.Principal) else {}),
+                **({"portfolio_view": True} if isinstance(actor, access.Principal) and actor.kind == "portfolio" else {})}
+
+    @app.get("/workspace/portfolio")
+    def portfolio(db: Db, actor: Actor):
+        return organizations.portfolio(db, actor)
 
     @app.get("/accounts")
     def accounts(db: Db, actor: Actor):

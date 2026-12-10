@@ -1,0 +1,129 @@
+"""Operator-provisioned organizations and explicit read-only company grants."""
+
+from dataclasses import replace
+from uuid import uuid4
+
+from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, String, UniqueConstraint, select
+from sqlalchemy.orm import Mapped, mapped_column
+
+from . import access, ledger
+from .models import Base, Event, Workspace
+
+
+class Organization(Base):
+    __tablename__ = "organizations"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+
+
+class Company(Base):
+    __tablename__ = "organization_companies"
+    tenant: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), primary_key=True)
+    organization: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    __table_args__ = (UniqueConstraint("tenant", "organization"),)
+
+
+class ReadGrant(Base):
+    __tablename__ = "portfolio_read_grants"
+    home: Mapped[str] = mapped_column(String(40), primary_key=True)
+    member: Mapped[str] = mapped_column(String(64), primary_key=True)
+    company: Mapped[str] = mapped_column(String(40), primary_key=True)
+    organization: Mapped[str] = mapped_column(String(40))
+    __table_args__ = (
+        ForeignKeyConstraint(["home", "member"], ["members.tenant", "members.name"]),
+        ForeignKeyConstraint(["home", "organization"], ["organization_companies.tenant", "organization_companies.organization"]),
+        ForeignKeyConstraint(["company", "organization"], ["organization_companies.tenant", "organization_companies.organization"]),
+        CheckConstraint("home <> company"),
+    )
+
+
+def create(db, name, *, identifier=None):
+    if not 1 <= len(name.strip()) <= 120:
+        raise ledger.LedgerError("Provide an organization name of one to 120 characters")
+    row = Organization(id=identifier or str(uuid4()), name=name.strip())
+    db.add(row)
+    db.flush()
+    return row
+
+
+def require_organization(db, identifier):
+    row = db.get(Organization, identifier)
+    if row is None:
+        raise ledger.LedgerError("Organization not found", 404)
+    return row
+
+
+def change_read_grant(db, home, username, company, *, enable):
+    source = db.get(Company, home)
+    target = db.get(Company, company)
+    if source is None or target is None or company == home or target.organization != source.organization:
+        raise ledger.LedgerError("Select two companies in the same organization", 404)
+    # All grant changes lock company rows in the same order. Enrollment and
+    # revocation of the originating identity use the same home lock.
+    revisions = {tenant: ledger.lock_workspace(db, tenant) for tenant in sorted((home, company))}
+    member = db.get(access.Member, (home, username))
+    if member is None or (enable and not member.enabled):
+        raise ledger.LedgerError("Select an existing enabled home-company member", 404)
+    existing = db.get(ReadGrant, (home, username, company))
+    if enable and existing is None:
+        db.add(ReadGrant(home=home, member=username, company=company, organization=source.organization))
+    elif not enable and existing is not None:
+        db.delete(existing)
+    else:
+        raise ledger.LedgerError("This company grant is already in the requested state", 409)
+    operator = access.Principal(company, "local-database-operator", "reader", "", "operator", "administrator")
+    ledger.audit(db, operator, revisions[company], "company_read_granted" if enable else "company_read_revoked",
+                 username, home=home, organization=source.organization)
+    return {"organization": source.organization, "home": home, "company": company,
+            "username": username, "read_granted": enable}
+
+
+def portfolio(db, actor):
+    require_browser(actor)
+    home = db.get(Workspace, actor.tenant)
+    company = db.get(Company, actor.tenant)
+    if company is None:
+        return {"organization": None, "home": home.id, "companies": [company_summary(home, actor.role)]}
+    organization = db.get(Organization, company.organization)
+    other_companies = db.scalars(
+        select(Workspace).join(ReadGrant, ReadGrant.company == Workspace.id)
+        .where(ReadGrant.home == home.id, ReadGrant.member == actor.name,
+               ReadGrant.organization == organization.id).order_by(Workspace.name, Workspace.id)
+    )
+    return {"organization": {"id": organization.id, "name": organization.name}, "home": home.id,
+            "companies": [company_summary(home, actor.role),
+                          *(company_summary(row, "reader") for row in other_companies)]}
+
+
+def company_summary(workspace, role):
+    return {"id": workspace.id, "name": workspace.name, "role": role}
+
+
+def require_browser(actor):
+    if not isinstance(actor, access.Principal) or actor.kind != "browser":
+        raise ledger.LedgerError("A home-company browser session is required", 403)
+
+
+def select_company(db, actor, company, method):
+    require_browser(actor)
+    if method != "GET" or not 1 <= len(company) <= 40:
+        raise ledger.LedgerError("Portfolio access is available for company reads", 403)
+    grant = db.get(ReadGrant, (actor.tenant, actor.name, company))
+    if grant is None:
+        raise ledger.LedgerError("Company is unavailable to this session", 404)
+    # Use a reserved name so owner-specific GET operations never confuse a
+    # portfolio reader with an unrelated company member with the same name.
+    return replace(actor, tenant=company, name="portfolio:" + actor.name, role="reader",
+                   kind="portfolio", member_role="reviewer", scope="read")
+
+
+def history(db, identifier):
+    require_organization(db, identifier)
+    events = db.scalars(
+        select(Event).join(Company, Event.tenant == Company.tenant).where(
+            Company.organization == identifier,
+            Event.action.in_(("company_onboarded", "company_read_granted", "company_read_revoked"))
+        ).order_by(Event.occurred.desc(), Event.tenant, Event.revision.desc()).limit(100)
+    )
+    return [{"company": row.tenant, "action": row.action, "subject": row.subject, "occurred": row.occurred,
+             "actor": row.actor, "details": row.detail} for row in events]

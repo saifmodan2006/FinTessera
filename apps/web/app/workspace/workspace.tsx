@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronRight, CircleHelp, FileText,
   GitCompareArrows, LayoutGrid, ListChecks, LogOut, ShieldCheck, Upload, Wallet, Workflow, Cable, Receipt, Menu } from "lucide-react";
-import type { Api, Bank, Event, Journal, Overview, Run, Totals, WorkspaceIdentity } from "./types";
+import type { Api, Bank, Event, Journal, Overview, Portfolio, Run, Totals, WorkspaceIdentity } from "./types";
 import { json, money } from "./types";
 import { CommandMenu } from "./command-menu";
 import { ForeignInvoices } from "./foreign-invoices";
@@ -28,10 +28,11 @@ const key = (name: View) => name.toLowerCase().replaceAll(" ", "-");
 const demoReader = "paper-and-ink";
 const managed = "managed-session";
 
-function requestFor(token: string): Api {
+function requestFor(token: string, company?: string): Api {
   return async <T,>(path: string, options?: RequestInit) => {
     const headers = new Headers(options?.headers);
     if (token && token !== managed) headers.set("Authorization", `Bearer ${token}`);
+    if (company) headers.set("X-FinTessera-Company", company);
     const response = await fetch(`/api/books${path}`, { ...options, headers, cache: "no-store" });
     if (!response.ok) {
       const problem = await response.json().catch(() => ({}));
@@ -45,6 +46,8 @@ function requestFor(token: string): Api {
 export default function Workspace({ demo }: { demo: boolean }) {
   const [token, setToken] = useState(demo ? demoReader : "");
   const [identity, setIdentity] = useState<WorkspaceIdentity>();
+  const [portfolio, setPortfolio] = useState<Portfolio>();
+  const [switching, setSwitching] = useState(false);
   const [error, setError] = useState("");
   const [signing, setSigning] = useState(false);
 
@@ -64,11 +67,41 @@ export default function Workspace({ demo }: { demo: boolean }) {
     return () => { live = false; };
   }, [token]);
 
-  if (token && identity) return <Books key={token} token={token} identity={identity}
+  useEffect(() => {
+    if (token !== managed) return;
+    let live = true;
+    requestFor(managed)<Portfolio>("/workspace/portfolio")
+      .then(value => { if (live) setPortfolio(value); })
+      .catch(err => { if (live) setError(err.message); });
+    return () => { live = false; };
+  }, [token]);
+
+  async function switchCompany(id: string) {
+    if (!portfolio || switching || id === identity?.id) return;
+    setError("");
+    setSwitching(true);
+    try {
+      const next = await requestFor(managed, id === portfolio.home ? undefined : id)<WorkspaceIdentity>("/workspace");
+      setIdentity(next);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  if (token && identity) return <Books key={`${token}:${identity.id}`} token={token} identity={identity} switching={switching}
+    companyPicker={portfolio && portfolio.companies.length > 1 && <div className="company-switch">
+      <label htmlFor="active-company">Company</label>
+      <select id="active-company" value={identity.id} disabled={switching}
+        onChange={event => void switchCompany(event.target.value)}>
+        {portfolio.companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+      </select>
+    </div>}
     onExit={() => {
       if (token === managed) {
         void requestFor(managed)("/auth/logout", {method:"POST"})
-          .then(() => { setIdentity(undefined); setToken(""); })
+          .then(() => { setIdentity(undefined); setPortfolio(undefined); setError(""); setToken(""); })
           .catch(err => setError(err.message));
       } else {
         setIdentity(undefined);
@@ -126,12 +159,15 @@ export default function Workspace({ demo }: { demo: boolean }) {
   </main>;
 }
 
-function Books({ token, identity, onExit, authError }: { token: string; identity: WorkspaceIdentity; onExit: () => void; authError: string }) {
+function Books({ token, identity, companyPicker, switching, onExit, authError }: {
+  token: string; identity: WorkspaceIdentity; companyPicker: ReactNode; switching: boolean; onExit: () => void; authError: string;
+}) {
   const [view, setView] = useState<View>("Overview");
   const [navOpen, setNavOpen] = useState(false);
   const [run, setRun] = useState<Run>();
   const [version, setVersion] = useState(0);
-  const api = useMemo(() => requestFor(token), [token]);
+  const company = identity.portfolio_view ? identity.id : undefined;
+  const api = useMemo(() => requestFor(token, company), [token, company]);
   function go(v: View) { setRun(undefined); setView(v); setNavOpen(false); }
   useEffect(() => {
     const read = () => {
@@ -153,6 +189,7 @@ function Books({ token, identity, onExit, authError }: { token: string; identity
     <aside className="sidebar">
       <Link href="/" className="brand"><Image src="/mark.svg" width={32} height={32} alt="" /> FinTessera</Link>
       <div className="company"><span className="avatar" aria-hidden>{identity.name.split(" ").slice(0, 2).map(part => part[0]).join("")}</span><div><strong>{identity.name}</strong><small>{identity.synthetic ? "Synthetic workspace" : "Accounting workspace"}</small></div></div>
+      {companyPicker}
       <nav aria-label="Workspace">
         <p className="eyebrow">Workspace</p>
         <button type="button" className="button nav-toggle" aria-expanded={navOpen}
@@ -167,7 +204,7 @@ function Books({ token, identity, onExit, authError }: { token: string; identity
       </nav>
       <div className="sidebar-foot">
         <Link href="/#workflow"><CircleHelp size={17} aria-hidden /> Product guide</Link>
-        <button className="text-button" onClick={onExit}><LogOut size={17} aria-hidden /> Sign out</button>
+        <button className="text-button" onClick={onExit} disabled={switching}><LogOut size={17} aria-hidden /> Sign out</button>
       </div>
     </aside>
     <main className="workspace-main" id="main-content" tabIndex={-1}>
@@ -177,12 +214,13 @@ function Books({ token, identity, onExit, authError }: { token: string; identity
           if (selected) { go(selected.name); location.hash = key(selected.name); }
         }} /><span className="pill">{identity.role}</span></div></div>
       <div className="content">
+        {identity.portfolio_view && <p className="notice">You have read-only access to {identity.name}.</p>}
         {authError && <p role="alert" className="notice error">{authError}</p>}
         {run ? <RunReview key={run.id} run={run} api={api} identity={identity} close={() => { setRun(undefined); refresh(); }} refresh={refresh} /> :
           <>
             <div className="page-heading">
               <div><h1>{view}</h1><p>{descriptions[view]}</p></div>
-              {view === "Overview" && <a className="button primary" href="#documents" onClick={() => go("Documents")}><Upload size={17} aria-hidden /> Upload invoice</a>}
+              {view === "Overview" && !identity.portfolio_view && <a className="button primary" href="#documents" onClick={() => go("Documents")}><Upload size={17} aria-hidden /> Upload invoice</a>}
             </div>
             {view === "Overview" && <Dashboard api={api} version={version} />}
             {view === "Foreign invoices" && <ForeignInvoices api={api} identity={identity} review={review} />}

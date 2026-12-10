@@ -1,0 +1,26 @@
+# Organization portfolios
+
+An organization groups separate company workspaces. Each workspace keeps its established ledger, accounting periods, credentials and audit history. Existing private workspaces enter the migration as individual organizations. The synthetic demo continues with its existing credentials.
+
+The database operator can provision a firm and open two company workspaces. Substitute the IDs returned by each command.
+
+```sh
+fintessera organization create "Example Accounting Firm"
+fintessera init "Firm workspace" --organization ORGANIZATION_ID --managed --start 2026-04-01 --end 2027-03-31
+fintessera init "Client workspace" --organization ORGANIZATION_ID --managed --start 2026-04-01 --end 2027-03-31
+fintessera member enroll HOME_WORKSPACE_ID example-accountant --role accountant
+fintessera organization grant-read HOME_WORKSPACE_ID example-accountant CLIENT_WORKSPACE_ID
+```
+
+The member signs in to the home company and selects a client in the workspace's **Company** picker. The home company retains its assigned roles. A portfolio selection gives access to the selected company's financial reads, evidence and CSV exports. Each request checks the originating browser session and current grant. The application scopes the reads and exports on the server. A membership or administrator role in the home company alone grants no access to another company.
+
+An authenticated browser session can also discover its portfolio with `GET /workspace/portfolio`. Send `X-FinTessera-Company: CLIENT_WORKSPACE_ID` on a subsequent GET to use a granted company. API credentials, legacy tokens, MCP, connectors and background workflows keep their original company scopes.
+
+The database operator can review onboarding and grant changes and revoke a specific grant.
+
+```sh
+fintessera organization history ORGANIZATION_ID
+fintessera organization revoke-read HOME_WORKSPACE_ID example-accountant CLIENT_WORKSPACE_ID
+```
+
+Revocation takes effect on subsequent requests. For revocation of the underlying sign-in, use the existing member controls. Company enrollment for preparation or approval uses separate company credentials and the existing independent approval rules. Self-service organization administration, invitations, organization-wide identity providers, and consolidation are outside this portfolio preview.
