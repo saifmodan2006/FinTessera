@@ -2,6 +2,8 @@
 
 Use synthetic records. Keep published source and all examples free of customer names, tax identifiers, credentials and production exports. Start from the [contribution policy](https://github.com/saifmodan2006/FinTessera/blob/main/CONTRIBUTING.md).
 
+Use the [preview feedback form](https://github.com/saifmodan2006/FinTessera/issues/new?template=preview-feedback.yml) for a reproducible accounting or setup finding. The [accountant review packet](ACCOUNTING-REVIEW-0.9.md) lists exact journal and forecast assertions to check with synthetic books.
+
 | Area | First contribution | Check |
 | --- | --- | --- |
 | Agent Skills | Add a second evidence review case to the payable playbook | fintessera skills validate --root skills |
