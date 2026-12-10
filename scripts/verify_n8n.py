@@ -47,6 +47,13 @@ def execute(pack: Path, scratch: Path):
             payload={"definition": definition, "expected_version": 0})
     close = request(ORIGIN, route + "/1/start", token=PREP, payload=b"", status=201)
     request(ORIGIN, f"/workflow-runs/{close['id']}/advance", token=PREP, payload={"checkpoint": 0})
+    request(ORIGIN, "/reports/cash-flow/policies", token=PREP, method="PUT", status=201, payload={
+        "expected_version": 0, "rules": {"cash_accounts": ["1000"], "account_activity": {"1100": "operating"}},
+    })
+    request(ORIGIN, "/planning/budgets/n8n-plan", token=PREP, method="PUT", status=201, payload={
+        "expected_version": 0, "definition": {"title": "July test budget", "year_start": "2026-04-01",
+        "granularity": "monthly", "lines": [{"account": "4000", "month": 4, "amount_minor": 2_000_000}]},
+    })
     for example in sorted(EXAMPLES.glob("*.json")):
         workflow = json.loads(example.read_text())
         for node in workflow["nodes"]:
@@ -79,6 +86,11 @@ def execute(pack: Path, scratch: Path):
     packet = seen["Get dated close package"]
     assert packet["status"] == "awaiting_review" and packet["packet"]["format"] == "fintessera.close-preparation/v2"
     assert packet["packet"]["trial_balance"]["debits"] == trial["debits"]
+    cash = seen["Get direct cash flow"]
+    assert cash["opening_cash_minor"] == 2_500_000 and cash["closing_cash_minor"] == 2_950_000
+    assert cash["activity_minor"]["operating"] == 450_000 and cash["status"] == "reconciled"
+    budget = {line["account"]: line for line in seen["Get budget variance"]["accounts"]}
+    assert budget["4000"]["actual_minor"] == 1_850_000 and budget["4000"]["variance_minor"] == -150_000
     print(json.dumps({"n8n_image": IMAGE, "installed_native_package": True,
                       "trial_balance_minor": trial["debits"], "verified_operations": sorted(seen)}))
 

@@ -139,11 +139,11 @@ def issue(db, member, kind: CredentialKind, ttl, revision, scope="read"):
     return {"token": secret, "expires": expiry, "kind": kind, "scope": scope}
 
 
-def session_principal(db, hashed, *, api_only=False):
-    row = db.get(AccessSession, hashed)
+def session_principal(db, hashed, *, api_only=False, refresh=False):
+    row = db.get(AccessSession, hashed, populate_existing=refresh)
     if row is None or row.revoked_at is not None or row.expires <= int(time()) or (api_only and row.kind != "api"):
         return None
-    member = db.get(Member, (row.tenant, row.member))
+    member = db.get(Member, (row.tenant, row.member), populate_existing=refresh)
     if member is None or not member.enabled:
         return None
     if row.kind == "api":

@@ -13,6 +13,15 @@ const NAMES = {
   accounting_check: "Run accounting check",
   month_end_packet: "Prepare dated close packet",
 };
+const PERIODS = {
+  workflow_dates: "Saved workflow dates",
+  previous_month: "Previous calendar month",
+  current_month: "Current calendar month",
+  previous_fiscal_period: "Previous fiscal period",
+  reporting_period: "Configured reporting period",
+  custom_range: "Custom date range",
+};
+type PeriodMode = keyof typeof PERIODS;
 type NodeKind = Exclude<keyof typeof NAMES, "scheduler_failure">;
 type Node = { kind: NodeKind; proposal?: unknown; balanced_next?: number; unbalanced_next?: number; agent?: string;
   period_start?: string; period_end?: string; evidence?: unknown };
@@ -21,7 +30,8 @@ type Version = Definition & { slug: string; version: number };
 type Execution = { id: string; slug: string; version: number; owner: string; status: string; checkpoint: number;
   results: { kind: keyof typeof NAMES; actor: string; result: unknown; checkpoint: number }[] };
 type Template = Definition & { id: string };
-type Schedule = {id: string; slug: string; version: number; owner: string; every_seconds: number; next_due: number; enabled: boolean};
+type Schedule = {id: string; slug: string; version: number; owner: string; every_seconds: number; next_due: number;
+  enabled: boolean; period_options?: {mode: PeriodMode}; last_exception?: string};
 type CloseExport = {
   status: string;
   packet: { company: string; period_start: string; period_end: string; snapshot_sha256: string;
@@ -39,6 +49,9 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
   const [yes, setYes] = useState("");
   const [no, setNo] = useState("");
   const [interval, setIntervalValue] = useState("3600");
+  const [periodMode, setPeriodMode] = useState<PeriodMode>("workflow_dates");
+  const [periodStart, setPeriodStart] = useState("");
+  const [periodEnd, setPeriodEnd] = useState("");
   const [add, setAdd] = useState<NodeKind>("trial_balance");
   const [agent, setAgent] = useState("audit");
   const [closeMonth, setCloseMonth] = useState("");
@@ -171,6 +184,17 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
     </section>}
     <section className="panel" aria-label="Saved versions"><div className="panel-heading"><h2>Saved versions</h2></div>
       {editable && <label className="report-date">Schedule interval in seconds<input type="number" min={60} max={2678400} value={interval} onChange={event => setIntervalValue(event.target.value)} /></label>}
+      {editable && <div className="actions">
+        <label>Close schedule period
+          <select value={periodMode} onChange={event => setPeriodMode(event.target.value as PeriodMode)}>
+            {Object.entries(PERIODS).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
+          </select>
+        </label>
+        {periodMode === "custom_range" && <>
+          <label>Start date<input type="date" value={periodStart} onChange={event => setPeriodStart(event.target.value)} /></label>
+          <label>End date<input type="date" value={periodEnd} onChange={event => setPeriodEnd(event.target.value)} /></label>
+        </>}
+      </div>}
       <Resource<Version[]> api={api} path="/workflows" version={refresh}>{items =>
         items.length ? <ul className="document-queue">{items.map(item => <li key={item.slug + item.version}>
           <span>{item.title} · Version {item.version}<br /><code>{item.slug}</code></span>{editable && <span className="actions">
@@ -180,8 +204,11 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
               return "Started " + item.title + ".";
             })}>Start workflow</button>
             <button className="button" disabled={busy} onClick={() => perform(async () => {
+              const period = item.nodes[0]?.kind === "month_end_packet" && periodMode !== "workflow_dates"
+                ? {mode: periodMode, ...(periodMode === "custom_range" && {start: periodStart, end: periodEnd})}
+                : undefined;
               await api("/workflows/" + item.slug + "/" + item.version + "/schedule",
-                json({every_seconds:Number(interval)}));
+                json({every_seconds:Number(interval), ...(period && {period})}));
               return "Saved recurring workflow schedule.";
             })}>Schedule workflow</button>
           </span>}
@@ -191,10 +218,15 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
     <section className="panel" aria-label="Recurring schedules"><div className="panel-heading"><h2>Recurring schedules</h2></div>
       <Resource<Schedule[]> api={api} path="/workflow-schedules" version={refresh}>{items =>
         items.length ? <ul className="document-queue">{items.map(item => <li key={item.id}>
-          <span>{item.slug} · v{item.version} · {item.enabled ? new Date(item.next_due * 1000).toLocaleString() : "Disabled"}</span>
-          {editable && item.enabled && item.owner === identity.user && <button className="button" disabled={busy}
-            onClick={() => perform(async () => { await api("/workflow-schedules/" + item.id + "/disable", {method:"POST"});
-              return "Schedule disabled."; })}>Disable schedule</button>}
+          <span>{item.slug} · v{item.version} · {item.enabled ? new Date(item.next_due * 1000).toLocaleString() : "Paused"}
+            {item.period_options && <><br />{PERIODS[item.period_options.mode]}</>}
+            {item.last_exception && <><br />{item.last_exception}</>}
+          </span>
+          {editable && item.owner === identity.user && <button className="button" disabled={busy}
+            onClick={() => perform(async () => {
+              await api("/workflow-schedules/" + item.id + (item.enabled ? "/disable" : "/resume"), {method:"POST"});
+              return item.enabled ? "Schedule paused." : "Schedule resumed.";
+            })}>{item.enabled ? "Pause schedule" : "Resume schedule"}</button>}
         </li>)}</ul> : <p className="empty">No recurring workflow schedules saved.</p>}
       </Resource>
     </section>

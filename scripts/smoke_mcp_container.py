@@ -21,7 +21,7 @@ async def verify(card):
         async with ClientSession(reader, writer) as client:
             assert (await client.initialize()).serverInfo.name == "FinTessera"
             tools = (await client.list_tools()).tools
-            expected_count = {"0.6.0": 21, "0.7.0": 23, "0.8.0": 24}[card["version"]]
+            expected_count = {"0.6.0": 21, "0.7.0": 23, "0.8.0": 24, "0.9.0": 27}[card["version"]]
             assert len(tools) == expected_count and all(tool.annotations.readOnlyHint for tool in tools)
             assert all(tool.name != "prepare_journal_draft" for tool in tools)
             balance = await client.call_tool("get_trial_balance", {})

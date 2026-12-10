@@ -11,7 +11,7 @@ npm ci --prefix extensions/n8n
 npm pack ./extensions/n8n
 mkdir -p ~/.n8n/nodes
 cd ~/.n8n/nodes
-npm install /absolute/path/to/n8n-nodes-fintessera-0.2.0.tgz
+npm install /absolute/path/to/n8n-nodes-fintessera-0.3.0.tgz
 ```
 
 Restart n8n, then add a **FinTessera API** credential with the API origin and a FinTessera workspace credential. Use HTTPS for a remote FinTessera installation. HTTP is supported on loopback for local development. The packages use the self-hosted n8n community node installation process. [n8n installation instructions](https://docs.n8n.io/integrations/community-nodes/installation/manual-install/)

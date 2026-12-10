@@ -20,7 +20,7 @@ async def check_gateway(url):
         async with ClientSession(reader, writer) as client:
             await client.initialize()
             tools = (await client.list_tools()).tools
-            assert len(tools) == 24 and all(tool.annotations.readOnlyHint for tool in tools)
+            assert len(tools) == 27 and all(tool.annotations.readOnlyHint for tool in tools)
             report = await client.call_tool("get_trial_balance", {})
             assert not report.isError
             balances = report.structuredContent

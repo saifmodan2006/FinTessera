@@ -13,8 +13,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import (
-    access, agents, assistant, bank_feed, bank_reconciliation, credits, evidence_graph, exceptions, fx, gst, intake, ledger, procurement,
-    migration_verify, scheduler, statements, subledger, workbook_reports, workflows,
+    access, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
+    migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -49,8 +49,9 @@ def run_info(run):
              "approved_by", "expires", "created", "reversal_of")}
 
 
-def create_app(url=None, *, demo=False, legacy_credentials=True):
+def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=None):
     engine, sessions = database(url)
+    provider = oidc_provider or oidc.Provider.from_environment()
 
     @asynccontextmanager
     async def lifespan(_):
@@ -61,7 +62,7 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         yield
         engine.dispose()
 
-    app = FastAPI(title="FinTessera", version="0.8.0", lifespan=lifespan)
+    app = FastAPI(title="FinTessera", version="0.9.0", lifespan=lifespan)
     bearer = HTTPBearer(auto_error=False)
     throttle = access.LoginThrottle()
 
@@ -74,6 +75,11 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def identity(db: Db, request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
         actor = ledger.authenticate(db, credentials.credentials if credentials else "",
                                    demo=demo, legacy=legacy_credentials)
+        companies = request.headers.getlist("x-fintessera-company")
+        if companies:
+            if len(companies) != 1:
+                raise ledger.LedgerError("Select one company per request", 422)
+            return organizations.select_company(db, actor, companies[0], request.method)
         if isinstance(actor, access.Principal) and actor.scope == "journal:draft" and request.method != "GET":
             raise ledger.LedgerError("Use the controlled MCP proposal tool with this credential", 403)
         return actor
@@ -115,6 +121,31 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         peer = request.client.host if request.client else "unknown"
         return access.login(db, data, throttle, peer)
 
+    @app.post("/auth/accept-invitation")
+    def accept_invitation(data: invitations.Acceptance, db: Db, request: Request):
+        peer = request.client.host if request.client else "unknown"
+        return invitations.accept(db, data, throttle, peer)
+
+    @app.get("/auth/oidc/available")
+    def oidc_available():
+        return {"available": provider is not None}
+
+    @app.post("/auth/oidc/start")
+    def oidc_start(db: Db, request: Request):
+        if provider is None:
+            raise ledger.LedgerError("Identity provider sign-in is disabled", 404)
+        peer = request.client.host if request.client else "unknown"
+        throttle.take(peer, "oidc", "start")
+        return oidc.begin(db, provider)
+
+    @app.post("/auth/oidc/complete")
+    def oidc_complete(data: oidc.Callback, db: Db, request: Request):
+        if provider is None:
+            raise ledger.LedgerError("Identity provider sign-in is disabled", 404)
+        peer = request.client.host if request.client else "unknown"
+        throttle.take(peer, "oidc", ledger.token_hash(data.state.get_secret_value()))
+        return oidc.complete(db, provider, data)
+
     @app.post("/auth/logout")
     def logout(db: Db, actor: Actor):
         if not isinstance(actor, access.Principal):
@@ -127,7 +158,21 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
         ws = db.get(Workspace, actor.tenant)
         return {"id": ws.id, "name": ws.name, "currency": ws.currency,
                 "synthetic": ws.synthetic, "user": actor.name, "role": actor.role,
-                **({"member_role": actor.member_role} if isinstance(actor, access.Principal) else {})}
+                **({"member_role": actor.member_role} if isinstance(actor, access.Principal) else {}),
+                **({"portfolio_view": True} if isinstance(actor, access.Principal) and actor.kind == "portfolio" else {})}
+
+    @app.get("/workspace/portfolio")
+    def portfolio(db: Db, actor: Actor):
+        return organizations.portfolio(db, actor)
+
+    @app.get("/workspace/organization")
+    def organization_directory(db: Db, actor: Actor):
+        return organizations.directory(db, actor)
+
+    @app.post("/workspace/organization/company-grants")
+    def administer_company_grant(data: organizations.CompanyGrant, db: Db, actor: Actor):
+        return organizations.change_read_grant(db, data.home, data.username, data.company,
+                                               enable=data.enabled, actor=actor)
 
     @app.get("/accounts")
     def accounts(db: Db, actor: Actor):
@@ -141,6 +186,19 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     @app.get("/reports/evidence")
     def report_evidence(db: Db, actor: Actor, through: date | None = None):
         return evidence_graph.report_sources(db, actor.tenant, through)
+
+    @app.get("/reports/cash-flow/policies")
+    def cash_flow_policies(db: Db, actor: Actor):
+        return cash_flow.history(db, actor.tenant)
+
+    @app.put("/reports/cash-flow/policies", status_code=201)
+    def save_cash_flow_policy(data: cash_flow.SavePolicy, db: Db, actor: Actor):
+        return cash_flow.save(db, actor, data)
+
+    @app.get("/reports/cash-flow")
+    def cash_flow_report(db: Db, actor: Actor, start: date, end: date,
+                         policy_version: Annotated[int, Query(ge=1)] | None = None):
+        return cash_flow.statement(db, actor.tenant, start, end, policy_version)
 
     @app.post("/migration/verify")
     def verify_migration(data: migration_verify.Comparison, actor: Actor):
@@ -450,6 +508,23 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
     def workflow_templates(actor: Actor):
         return workflows.TEMPLATES
 
+    @app.get("/planning/budgets")
+    def budget_versions(db: Db, actor: Actor):
+        return planning.budgets(db, actor.tenant)
+
+    @app.put("/planning/budgets/{slug}", status_code=201)
+    def save_budget(slug: Slug, data: planning.SaveBudget, db: Db, actor: Actor):
+        return planning.save(db, actor, slug, data)
+
+    @app.get("/planning/budgets/{slug}/{version}/variance")
+    def budget_variance(slug: Slug, version: Annotated[int, Field(ge=1)], db: Db, actor: Actor,
+                        month: Annotated[int, Query(ge=1, le=12)] | None = None):
+        return planning.variance(db, actor.tenant, slug, version, month)
+
+    @app.get("/planning/cash-forecast")
+    def cash_forecast(data: Annotated[planning.Forecast, Query()], db: Db, actor: Actor):
+        return planning.forecast(db, actor.tenant, data)
+
     @app.get("/workflows")
     def workflow_versions(db: Db, actor: Actor):
         return workflows.versions(db, actor.tenant)
@@ -480,7 +555,11 @@ def create_app(url=None, *, demo=False, legacy_credentials=True):
 
     @app.post("/workflow-schedules/{schedule_id}/disable")
     def stop_schedule(schedule_id: UUID, db: Db, actor: Actor):
-        return scheduler.disable(db, actor, str(schedule_id))
+        return scheduler.set_enabled(db, actor, str(schedule_id), enabled=False)
+
+    @app.post("/workflow-schedules/{schedule_id}/resume")
+    def resume_schedule(schedule_id: UUID, db: Db, actor: Actor):
+        return scheduler.set_enabled(db, actor, str(schedule_id), enabled=True)
 
     @app.get("/workflow-runs")
     def workflow_runs(db: Db, actor: Actor):

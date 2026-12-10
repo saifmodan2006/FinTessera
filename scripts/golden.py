@@ -380,14 +380,16 @@ def rehearse_database(compose):
             "workflows": workflows, "document_reviews": reviews, "migration_revision": revision, "status": "matched"}
 
 
-def verify_browser(api, web):
+def verify_browser(api, web, compose):
     import shutil
+    from preview_checks import portfolio_fixture
 
     npm = shutil.which("npm.cmd" if sys.platform == "win32" else "npm")
     node = shutil.which("node")
     if not npm or not node:
         raise RuntimeError("Node and npm are required for browser verification")
-    env = {**os.environ, "FINTESSERA_WEB_URL": web, "FINTESSERA_SDK_SMOKE": api}
+    env = {**os.environ, "FINTESSERA_WEB_URL": web, "FINTESSERA_SDK_SMOKE": api,
+           "FINTESSERA_BROWSER_PORTFOLIO": json.dumps(portfolio_fixture(compose))}
     started = time.perf_counter()
     subprocess.run([npm, "run", "test:e2e", "--prefix", "apps/web"], cwd=ROOT, env=env, check=True)
     browser_seconds = round(time.perf_counter() - started, 2)
@@ -469,7 +471,7 @@ def main():
         if args.expanded or args.preview:
             result["restore_rehearsal"] = rehearse_database(compose)
         if args.browser:
-            result["browser"] = verify_browser(api, web)
+            result["browser"] = verify_browser(api, web, compose)
         if args.expanded or args.preview:
             result["credit_register"] = credit_scenario(api)
             result["bank_reconciliation"] = reconciliation_scenario(api, compose)

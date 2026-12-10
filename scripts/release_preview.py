@@ -32,6 +32,7 @@ def bundle(version, out):
         archive.write(ROOT / "requirements.lock", "requirements.lock")
         archive.write(ROOT / "examples/mcp.json", "examples/mcp.json")
         archive.write(ROOT / "docs/MCP-PREVIEW.md", "README.md")
+        archive.write(ROOT / "docs/MCP-OAUTH.md", "remote-authorization.md")
         archive.write(ROOT / "docs/RELIABILITY-0.5.md", "client-setup.md")
         archive.write(ROOT / "LICENSE", "LICENSE")
 

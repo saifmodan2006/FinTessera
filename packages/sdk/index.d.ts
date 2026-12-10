@@ -12,6 +12,20 @@ export type ReportEvidence = {
   contributions: { account: string; journal: string; booked: string; debit_minor: number;
     credit_minor: number; trace_path: string }[];
 };
+export type CashFlowActivity = "operating" | "investing" | "financing";
+export type CashFlowJournal = {
+  journal_id: string; booked: string; amount_minor: number; cash_accounts: Record<string, number>;
+  reversal_of: string | null; verification_path: string;
+};
+export type CashFlow = {
+  format: "fintessera.cash-flow/v1"; method: "direct"; start: string; end: string;
+  currency: "INR"; minor_unit_digits: 2; policy_version: number; status: "reconciled" | "needs_review";
+  opening_cash_minor: number; closing_cash_minor: number; net_movement_minor: number;
+  activity_minor: Record<CashFlowActivity, number>; unclassified_minor: number;
+  opening_evidence: CashFlowJournal[];
+  movements: (CashFlowJournal & {activity: CashFlowActivity | "internal_transfer"; classification: "account" | "journal" | "cash_accounts"; transfer_minor?: number})[];
+  exceptions: (CashFlowJournal & {reason: string; counter_accounts: string[]})[];
+};
 export type ConnectorCapability = { id: string; capabilities: string[]; verification: string };
 export type MigrationCurrency = "INR" | "USD" | "EUR" | "GBP" | "JPY" | "BHD";
 export type MigrationExport = {
@@ -61,6 +75,7 @@ export class FinTessera {
   workspace(): Promise<Workspace>;
   trialBalance(through?: string): Promise<TrialBalance>;
   reportEvidence(through?: string): Promise<ReportEvidence>;
+  cashFlow(start: string, end: string, policyVersion?: number): Promise<CashFlow>;
   invoices(): Promise<{id: string; journal_id: string; number: string; party: string; booked: string;
     due?: string; currency: "INR"; direction: "purchase" | "sale"; total: number; paid: number; remaining: number}[]>;
   invoiceAging(direction: "purchase" | "sale", asOf: string): Promise<InvoiceAging>;

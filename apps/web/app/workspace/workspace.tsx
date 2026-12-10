@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronRight, CircleHelp, FileText,
   GitCompareArrows, LayoutGrid, ListChecks, LogOut, ShieldCheck, Upload, Wallet, Workflow, Cable, Receipt, Menu } from "lucide-react";
-import type { Api, Bank, Event, Journal, Overview, Run, Totals, WorkspaceIdentity } from "./types";
+import type { Api, Bank, Event, Journal, Overview, Portfolio, Run, Totals, WorkspaceIdentity } from "./types";
 import { json, money } from "./types";
 import { CommandMenu } from "./command-menu";
 import { ForeignInvoices } from "./foreign-invoices";
@@ -16,22 +16,29 @@ import { Invoices } from "./invoices";
 import { GstComparison } from "./gst-ui";
 import { Agents, Integrations } from "./developer-ui";
 import { Documents, Reconciliation, RunReview } from "./workflow-ui";
+import { CashFlowWorkspace } from "./cash-flow";
+import { PlanningWorkspace } from "./planning";
+import { OrganizationWorkspace } from "./organization";
 
 const NAV = [
   { name: "Overview", icon: LayoutGrid }, { name: "Documents", icon: FileText }, { name: "Invoices", icon: Wallet }, { name: "Foreign invoices", icon: Receipt },
   { name: "Bank reconciliation", icon: GitCompareArrows }, { name: "General ledger", icon: BookOpen },
-  { name: "GST reconciliation", icon: Receipt }, { name: "Reports", icon: Activity }, { name: "Approvals", icon: ListChecks }, { name: "Exceptions", icon: Activity },
+  { name: "GST reconciliation", icon: Receipt }, { name: "Reports", icon: Activity }, { name: "Cash flow", icon: Wallet },
+  { name: "Planning", icon: Activity },
+  { name: "Approvals", icon: ListChecks }, { name: "Exceptions", icon: Activity },
   { name: "Evidence", icon: ShieldCheck }, { name: "Agents", icon: CircleHelp }, { name: "Workflows", icon: Workflow }, { name: "Integrations", icon: Cable },
+  { name: "Organization", icon: ShieldCheck },
 ] as const;
 type View = typeof NAV[number]["name"];
 const key = (name: View) => name.toLowerCase().replaceAll(" ", "-");
 const demoReader = "paper-and-ink";
 const managed = "managed-session";
 
-function requestFor(token: string): Api {
+function requestFor(token: string, company?: string): Api {
   return async <T,>(path: string, options?: RequestInit) => {
     const headers = new Headers(options?.headers);
     if (token && token !== managed) headers.set("Authorization", `Bearer ${token}`);
+    if (company) headers.set("X-FinTessera-Company", company);
     const response = await fetch(`/api/books${path}`, { ...options, headers, cache: "no-store" });
     if (!response.ok) {
       const problem = await response.json().catch(() => ({}));
@@ -42,14 +49,21 @@ function requestFor(token: string): Api {
   };
 }
 
-export default function Workspace({ demo }: { demo: boolean }) {
+export default function Workspace({ demo, oidcFailed }: { demo: boolean; oidcFailed: boolean }) {
   const [token, setToken] = useState(demo ? demoReader : "");
   const [identity, setIdentity] = useState<WorkspaceIdentity>();
-  const [error, setError] = useState("");
+  const [portfolio, setPortfolio] = useState<Portfolio>();
+  const [switching, setSwitching] = useState(false);
+  const [error, setError] = useState(oidcFailed ? "Identity provider sign-in could not be completed. Start again or contact your workspace operator." : "");
+  const [identityProvider, setIdentityProvider] = useState(false);
+  const [enrollment, setEnrollment] = useState<{ workspace: string; username: string }>();
   const [signing, setSigning] = useState(false);
 
   useEffect(() => {
     let live = true;
+    if (!demo) requestFor("")<{ available: boolean }>("/auth/oidc/available")
+      .then(value => { if (live) setIdentityProvider(value.available && location.protocol === "https:"); })
+      .catch(() => {});
     if (!demo) requestFor(managed)<WorkspaceIdentity>("/workspace")
       .then(value => { if (live) { setIdentity(value); setToken(managed); } })
       .catch(() => {});
@@ -64,11 +78,42 @@ export default function Workspace({ demo }: { demo: boolean }) {
     return () => { live = false; };
   }, [token]);
 
-  if (token && identity) return <Books key={token} token={token} identity={identity}
+  useEffect(() => {
+    if (token !== managed) return;
+    let live = true;
+    requestFor(managed)<Portfolio>("/workspace/portfolio")
+      .then(value => { if (live) setPortfolio(value); })
+      .catch(err => { if (live) setError(err.message); });
+    return () => { live = false; };
+  }, [token]);
+
+  async function switchCompany(id: string) {
+    if (!portfolio || switching || id === identity?.id) return;
+    setError("");
+    setSwitching(true);
+    try {
+      const next = await requestFor(managed, id === portfolio.home ? undefined : id)<WorkspaceIdentity>("/workspace");
+      setIdentity(next);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  if (token && identity) return <Books key={`${token}:${identity.id}`} token={token} identity={identity} switching={switching}
+    canManage={portfolio?.can_manage === true && identity.id === portfolio.home}
+    companyPicker={portfolio && portfolio.companies.length > 1 && <div className="company-switch">
+      <label htmlFor="active-company">Company</label>
+      <select id="active-company" value={identity.id} disabled={switching}
+        onChange={event => void switchCompany(event.target.value)}>
+        {portfolio.companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+      </select>
+    </div>}
     onExit={() => {
       if (token === managed) {
         void requestFor(managed)("/auth/logout", {method:"POST"})
-          .then(() => { setIdentity(undefined); setToken(""); })
+          .then(() => { setIdentity(undefined); setPortfolio(undefined); setError(""); setToken(""); })
           .catch(err => setError(err.message));
       } else {
         setIdentity(undefined);
@@ -101,12 +146,45 @@ export default function Workspace({ demo }: { demo: boolean }) {
     }
   }
 
+  async function acceptInvitation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = Object.fromEntries(new FormData(form));
+    setSigning(true);
+    setError("");
+    try {
+      const member = await requestFor(managed)<{ workspace: string; username: string }>(
+        "/auth/accept-invitation", json(fields));
+      form.reset();
+      setEnrollment(member);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSigning(false);
+    }
+  }
+
+  async function enterWithProvider() {
+    setSigning(true);
+    setError("");
+    try {
+      const signIn = await requestFor(managed)<{ authorization_url: string }>("/auth/oidc/start", { method: "POST" });
+      location.assign(signIn.authorization_url);
+    } catch (err) {
+      setError((err as Error).message);
+      setSigning(false);
+    }
+  }
+
   return <main className="login">
     <Link className="brand" href="/"><Image src="/mark.svg" width={36} height={36} alt="" /> FinTessera</Link>
     <section className="login-panel">
       <p className="eyebrow">Accounting workspace</p>
       <h1>Access your books</h1>
+      {identityProvider && <button type="button" className="button" onClick={() => void enterWithProvider()}
+        disabled={signing || !!token}>Sign in with identity provider</button>}
       <form onSubmit={enterManaged}>
+        {enrollment && <p role="status" className="notice">Invitation accepted. Sign in to workspace {enrollment.workspace} as {enrollment.username}.</p>}
         <label htmlFor="member-workspace">Workspace ID</label>
         <input id="member-workspace" name="workspace" required maxLength={40} autoComplete="off" />
         <label htmlFor="member-username">Username</label>
@@ -120,29 +198,44 @@ export default function Workspace({ demo }: { demo: boolean }) {
         <input id="credential" name="credential" type="password" required autoComplete="off" />
         <button className="button primary" disabled={!!token}>{token ? "Connecting…" : "Open workspace"} <ArrowRight size={16} aria-hidden /></button>
       </form>
+      <details>
+        <summary className="disclosure-summary">Accept a company invitation</summary>
+        <form onSubmit={acceptInvitation}>
+          <label htmlFor="company-invitation">Invitation code</label>
+          <input id="company-invitation" name="invitation" type="password" required minLength={43} maxLength={43} autoComplete="off" />
+          <label htmlFor="invitation-password">Choose a password</label>
+          <input id="invitation-password" name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" />
+          <button type="submit" className="button" disabled={signing || !!token}>Accept invitation</button>
+        </form>
+      </details>
       {error && <p className="notice error" role="alert">{error}</p>}
       <Link href="/workspace?demo=1" onClick={() => { setError(""); setToken(demoReader); }}>Open synthetic demo</Link>
     </section>
   </main>;
 }
 
-function Books({ token, identity, onExit, authError }: { token: string; identity: WorkspaceIdentity; onExit: () => void; authError: string }) {
+function Books({ token, identity, companyPicker, switching, canManage, onExit, authError }: {
+  token: string; identity: WorkspaceIdentity; companyPicker: ReactNode; switching: boolean; canManage: boolean;
+  onExit: () => void; authError: string;
+}) {
   const [view, setView] = useState<View>("Overview");
   const [navOpen, setNavOpen] = useState(false);
   const [run, setRun] = useState<Run>();
   const [version, setVersion] = useState(0);
-  const api = useMemo(() => requestFor(token), [token]);
+  const company = identity.portfolio_view ? identity.id : undefined;
+  const api = useMemo(() => requestFor(token, company), [token, company]);
+  const sections = useMemo(() => NAV.filter(item => item.name !== "Organization" || canManage), [canManage]);
   function go(v: View) { setRun(undefined); setView(v); setNavOpen(false); }
   useEffect(() => {
     const read = () => {
-      const next = NAV.find(n => key(n.name) === location.hash.slice(1));
+      const next = sections.find(n => key(n.name) === location.hash.slice(1));
       setView(next?.name ?? "Overview");
       setRun(undefined);
     };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, []);
+  }, [sections]);
   const refresh = () => setVersion(value => value + 1);
   const review = (item: Run) => setRun(item);
 
@@ -153,6 +246,7 @@ function Books({ token, identity, onExit, authError }: { token: string; identity
     <aside className="sidebar">
       <Link href="/" className="brand"><Image src="/mark.svg" width={32} height={32} alt="" /> FinTessera</Link>
       <div className="company"><span className="avatar" aria-hidden>{identity.name.split(" ").slice(0, 2).map(part => part[0]).join("")}</span><div><strong>{identity.name}</strong><small>{identity.synthetic ? "Synthetic workspace" : "Accounting workspace"}</small></div></div>
+      {companyPicker}
       <nav aria-label="Workspace">
         <p className="eyebrow">Workspace</p>
         <button type="button" className="button nav-toggle" aria-expanded={navOpen}
@@ -160,29 +254,30 @@ function Books({ token, identity, onExit, authError }: { token: string; identity
           <Menu size={17} aria-hidden /> Workspace menu
         </button>
         <div id="workspace-navigation" className="nav-links" data-open={navOpen}>
-          {NAV.map(({ name, icon: Icon }) =>
+          {sections.map(({ name, icon: Icon }) =>
           <a key={name} href={`#${key(name)}`} aria-current={view === name ? "page" : undefined} onClick={() => go(name)}>
             <Icon size={18} aria-hidden /><span>{name}</span></a>)}
         </div>
       </nav>
       <div className="sidebar-foot">
         <Link href="/#workflow"><CircleHelp size={17} aria-hidden /> Product guide</Link>
-        <button className="text-button" onClick={onExit}><LogOut size={17} aria-hidden /> Sign out</button>
+        <button className="text-button" onClick={onExit} disabled={switching}><LogOut size={17} aria-hidden /> Sign out</button>
       </div>
     </aside>
     <main className="workspace-main" id="main-content" tabIndex={-1}>
       <div className="topbar"><span>Workspace <ChevronRight size={14} aria-hidden /> <strong>{view}</strong></span>
-        <div className="top-controls"><CommandMenu views={NAV.map(item => item.name)} go={name => {
-          const selected = NAV.find(item => item.name === name);
+        <div className="top-controls"><CommandMenu views={sections.map(item => item.name)} go={name => {
+          const selected = sections.find(item => item.name === name);
           if (selected) { go(selected.name); location.hash = key(selected.name); }
         }} /><span className="pill">{identity.role}</span></div></div>
       <div className="content">
+        {identity.portfolio_view && <p className="notice">You have read-only access to {identity.name}.</p>}
         {authError && <p role="alert" className="notice error">{authError}</p>}
         {run ? <RunReview key={run.id} run={run} api={api} identity={identity} close={() => { setRun(undefined); refresh(); }} refresh={refresh} /> :
           <>
             <div className="page-heading">
               <div><h1>{view}</h1><p>{descriptions[view]}</p></div>
-              {view === "Overview" && <a className="button primary" href="#documents" onClick={() => go("Documents")}><Upload size={17} aria-hidden /> Upload invoice</a>}
+              {view === "Overview" && !identity.portfolio_view && <a className="button primary" href="#documents" onClick={() => go("Documents")}><Upload size={17} aria-hidden /> Upload invoice</a>}
             </div>
             {view === "Overview" && <Dashboard api={api} version={version} />}
             {view === "Foreign invoices" && <ForeignInvoices api={api} identity={identity} review={review} />}
@@ -192,6 +287,9 @@ function Books({ token, identity, onExit, authError }: { token: string; identity
             {view === "General ledger" && <Ledger api={api} version={version} />}
             {view === "GST reconciliation" && <GstComparison api={api} />}
             {view === "Reports" && <Reports api={api} version={version} />}
+            {view === "Cash flow" && <CashFlowWorkspace api={api} identity={identity} />}
+            {view === "Planning" && <PlanningWorkspace api={api} identity={identity} />}
+            {view === "Organization" && canManage && <OrganizationWorkspace api={api} />}
             {view === "Exceptions" && <ExceptionInbox api={api} />}
             {view === "Approvals" && <Resource<Run[]> api={api} path="/runs" version={version}>
               {items => <RunTable items={items.filter(item => item.status === "pending" || item.status === "approved")} review={review} />}</Resource>}
@@ -217,6 +315,9 @@ const descriptions: Record<View, string> = {
   "General ledger": "Read posted journals and download independent verification.",
   "GST reconciliation": "Compare normalized extracts and inspect mismatches.",
   Reports: "Review the trial balance, balance sheet, and profit and loss totals.",
+  "Cash flow": "Review operating, investing and financing cash movements with journal evidence.",
+  Planning: "Compare budgets with posted balances and model upcoming invoice cash movements.",
+  Organization: "Manage client read access and review organization changes.",
   Exceptions: "See open bank, document, and approval items in one queue.",
   Approvals: "Review proposed entries before posting to the ledger.",
   Evidence: "Follow the audit history from preparation through verification.",

@@ -1,0 +1,11 @@
+# Budgets and invoice cash forecasts
+
+The **Planning** workspace compares a saved budget with posted journal movements in the same period. An annual budget has one amount per account. A monthly budget has an amount for each account and selected fiscal month. Month 1 is the first month of the budget year. For an annual comparison of a monthly budget, saved months are added together and reported in `budgeted_months`. An account with no line is marked unbudgeted. Add explicit zero lines when zero is intentional.
+
+The variance is actual minus budget in integer paise. Actual movements follow the account's natural sign. Debits increase assets and expenses, and credits increase liabilities, equity and revenue. Prior-year actuals use the corresponding prior-year dates. Each actual movement links to its persisted journal verification. Revised budgets create new versions. They preserve prior versions and do not write journals.
+
+Company preparers can save budgets through the workspace or `PUT /planning/budgets/{slug}`. Use `GET /planning/budgets` to list versions and `GET /planning/budgets/{slug}/{version}/variance` to report on one. Supply `month=1` through `month=12` for a month in a monthly budget. MCP exposes `get_budget_variance`.
+
+Cash forecasts use selected cash accounts from a cash flow policy and open posted invoices at the as-of date. The horizon can be 1–180 days. The base scenario collects 100% of open receivables on the modeled date. The optimistic scenario advances customer receipts by three days, limited by the as-of date. The conservative scenario collects 75% and delays receipts by 14 days. Supplier payments default to their due dates. Undated invoices default to 14 days after the as-of date. Overdue inflows and outflows are modeled from the next day.
+
+`GET /planning/cash-forecast` accepts `as_of`, `horizon_days`, `scenario`, and optional `policy_version`, `receipt_bps`, `receipt_delay_days`, `supplier_delay_days` and `undated_days`. MCP exposes `get_cash_forecast`. The result shows assumptions, per-invoice evidence and modeled invoice amounts beyond the horizon. It does not incorporate unposted sales, payroll, inventory purchases, financing or planned capital expenditure. Foreign invoices use their posted base-currency balances. The projection is conditional on these assumptions and does not affect posted results.

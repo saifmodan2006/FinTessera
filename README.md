@@ -15,7 +15,7 @@ FinTessera is a local-first accounting automation preview. Turn a structured inv
 Requires Docker with Compose.
 
 ```sh
-git clone --branch v0.8.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
+git clone --branch v0.9.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
 cd FinTessera
 docker compose up -d --build --wait
 ```
@@ -36,10 +36,11 @@ Open [API documentation](http://127.0.0.1:8088/docs) for endpoints and request s
 - Structured invoice imports with source hashes, PDF extraction review and local OCR. Bank CSV, OFX and spreadsheet review with exact cash matches, duplicates and uncategorized transactions.
 - Normalized purchase-to-GSTR-2B comparison with duplicate and discrepancy review.
 - Persistent review states, separate approver identity, token expiry, single-use posting and readback evidence.
-- Conversational plans over 14 deterministic accounting checks, 19 portable accounting skills, and 24 read-only MCP tools over stdio or authenticated loopback Streamable HTTP.
+- Conversational plans over 14 deterministic accounting checks, 23 portable skills, and 27 read-only MCP tools. Stdio and authenticated loopback HTTP remain available. Deployments can opt into OAuth-protected HTTPS. [MCP setup](docs/MCP-PREVIEW.md) · [Remote setup](docs/MCP-OAUTH.md)
 - Dated payable and receivable aging, supplier and customer statement reconciliation, and normalized three-way purchase matching. [Statement comparison](docs/STATEMENT-RECONCILIATION.md) · [Purchase matching](docs/THREE-WAY-MATCH.md)
 - Original-currency payments and partial invoice settlement with dated INR cash and realized exchange gains and losses.
 - Versioned workflows with scheduled reads, human review checkpoints and digest-checked export and import.
+- Managed companies with explicit portfolio reads, delegated read-grant administration, expiring invitations and optional company-bound OIDC sign-in. [Organization setup](docs/ORGANIZATION-PORTFOLIOS.md) · [OIDC setup](docs/OIDC-SESSIONS.md)
 - ERPNext company and posting account reads verified in a synthetic sandbox. Populated invoice and ledger reads and the TallyPrime XML adapter have fixture coverage. [Connector verification](docs/INTEGRATIONS.md)
 
 For a standalone installation, download the Python wheel, npm tarball, MCP bundle or Agent Skills archive from the release. [Downloads and checksums](https://github.com/saifmodan2006/FinTessera/releases) · [Installation profiles](docs/INSTALL.md)
@@ -49,6 +50,7 @@ For a standalone installation, download the Python wheel, npm tarball, MCP bundl
 - Prepare INR advances, invoice-linked credit notes, applications and unused advance refunds for independent posting approval. Review dated balances and control accounts. [Credit register](docs/CREDIT-REGISTER.md)
 - Compare groups of up to three bank rows and three posted cash journals. Approvers can confirm exact totals and release matches with an audit reason. [Grouped reconciliation](docs/BANK-MATCH-BATCHES.md)
 - Schedule month-end preparation and export a dated package with financial statements, source evidence and unresolved items. Review checks the saved fingerprint against the current books. [Month-end preparation](docs/MONTH-END-PREPARATION.md)
+- Reconcile direct-method cash flow, compare monthly and annual account budgets, and model upcoming customer receipts and supplier payments. [Cash flow](docs/CASH-FLOW.md) · [Financial planning](docs/FINANCIAL-PLANNING.md)
 - Import invoice and statement workbooks, download spreadsheet-safe exports, or use the native community node from a self-hosted n8n instance. [Accounting workbooks](docs/ACCOUNTING-WORKBOOKS.md) · [Native n8n installation](extensions/n8n/README.md)
 - Verify a normalized migration, collect authorized local documents, and compare a posting's recorded state with its evidence. [Migration verifier](docs/MIGRATION-VERIFIER.md) · [Local collection](docs/LOCAL-DOCUMENT-COLLECTION.md) · [Posting recovery](docs/POSTING-RECOVERY.md)
 

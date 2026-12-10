@@ -10,11 +10,11 @@ import sys
 import httpx
 import uvicorn
 
-from .access import AccountInput, MEMBER_ROLES, administer
-from . import client_config
+from .access import AccountInput, MEMBER_ROLES, Principal, administer
+from . import accounting_calendar, client_config, invitations, oidc, organizations
 from .db import database, migrate
 from .demo import seed
-from .ledger import LedgerError, token_hash
+from .ledger import LedgerError, audit, lock_workspace, token_hash
 from .models import Account, Identity, Period, Workspace
 from .setup_check import PROFILES
 
@@ -47,6 +47,10 @@ def main():
     doctor.add_argument("--skills-root", type=Path, default=Path("skills"))
     doctor.add_argument("--check-erpnext", action="store_true", help="Probe the configured ERPNext reader")
     commands.add_parser("reports", help="Read the trial balance and statements")
+    cash_flow = commands.add_parser("cash-flow", help="Read the direct-method cash flow statement")
+    cash_flow.add_argument("--start", type=date.fromisoformat, required=True)
+    cash_flow.add_argument("--end", type=date.fromisoformat, required=True)
+    cash_flow.add_argument("--policy-version", type=int)
     commands.add_parser("invoices", help="Read posted invoice balances")
     commands.add_parser("workflows", help="List saved workflow versions")
     commands.add_parser("exceptions", help="List open items for human review")
@@ -75,6 +79,11 @@ def main():
     commands.add_parser("mcp", help="Start the read-only MCP server over stdio")
     mcp_http = commands.add_parser("mcp-http", help="Start read-only Streamable HTTP on loopback")
     mcp_http.add_argument("--port", type=int, choices=range(1024, 65536), metavar="1024–65535", default=8089)
+    mcp_remote = commands.add_parser("mcp-remote", help="Start read-only OAuth-protected Streamable HTTP over TLS")
+    mcp_remote.add_argument("--host", default="127.0.0.1")
+    mcp_remote.add_argument("--port", type=int, choices=range(1024, 65536), metavar="1024–65535", default=8090)
+    mcp_remote.add_argument("--certfile", type=Path, required=True)
+    mcp_remote.add_argument("--keyfile", type=Path, required=True)
     mcp_config = commands.add_parser("mcp-config", help="Print a synthetic-demo client configuration")
     mcp_config.add_argument("client", choices=client_config.CLIENTS)
     mcp_config.add_argument("--database", type=Path, default=Path("fintessera.db"))
@@ -84,12 +93,44 @@ def main():
     init.add_argument("--start", type=date.fromisoformat, required=True)
     init.add_argument("--end", type=date.fromisoformat, required=True)
     init.add_argument("--managed", action="store_true", help="Create a workspace for managed members without legacy tokens")
+    init.add_argument("--organization", type=valid_uuid, help="Open a new managed company in this organization")
+    organization = commands.add_parser("organization", help="Manage organizations as the local database operator")
+    organization_commands = organization.add_subparsers(dest="operation", required=True)
+    organization_commands.add_parser("create").add_argument("name")
+    organization_commands.add_parser("history").add_argument("organization", type=valid_uuid)
+    zone = organization_commands.add_parser("timezone")
+    zone.add_argument("organization", type=valid_uuid)
+    zone.add_argument("timezone")
+    calendar = commands.add_parser("company-calendar", help="Set a company timezone and optional reporting window")
+    calendar.add_argument("workspace", type=valid_uuid)
+    calendar.add_argument("--timezone", help="IANA timezone. Omit to inherit the organization timezone.")
+    calendar.add_argument("--start", type=date.fromisoformat)
+    calendar.add_argument("--end", type=date.fromisoformat)
+    for operation in ("grant-read", "revoke-read"):
+        grant = organization_commands.add_parser(operation)
+        grant.add_argument("home", type=valid_uuid)
+        grant.add_argument("username")
+        grant.add_argument("company", type=valid_uuid)
+    for operation in ("delegate-admin", "revoke-admin"):
+        delegate = organization_commands.add_parser(operation)
+        delegate.add_argument("home", type=valid_uuid)
+        delegate.add_argument("username")
     member = commands.add_parser("member", help="Manage members as the local database operator")
     member.add_argument("operation", choices=["enroll", "reset", "disable", "revoke", "api", "draft-api"])
     member.add_argument("workspace", type=valid_uuid)
     member.add_argument("username")
     member.add_argument("--role", choices=MEMBER_ROLES, default="reviewer")
     member.add_argument("--days", type=int, default=30, help="Read-only API credential lifetime")
+    invitation = commands.add_parser("invitation", help="Issue or revoke a company invitation as the database operator")
+    invitation.add_argument("operation", choices=["issue", "revoke"])
+    invitation.add_argument("workspace", type=valid_uuid)
+    invitation.add_argument("username")
+    invitation.add_argument("--role", choices=MEMBER_ROLES, default="reviewer")
+    identity_provider = commands.add_parser("oidc-binding", help="Bind a configured OIDC subject to a company member")
+    identity_provider.add_argument("operation", choices=["link", "revoke"])
+    identity_provider.add_argument("workspace", type=valid_uuid)
+    identity_provider.add_argument("username")
+    identity_provider.add_argument("subject")
     simulate = commands.add_parser("simulate", help="Simulate a journal proposal JSON file")
     simulate.add_argument("file", type=Path)
     verify = commands.add_parser("verify", help="Compare a posted journal with its approved proposal")
@@ -192,6 +233,13 @@ def main():
 
             uvicorn.run(http_app(args.port), host="127.0.0.1", port=args.port, proxy_headers=False)
             return
+        if args.command == "mcp-remote":
+            from .remote_mcp import OAuthResource, remote_app
+
+            uvicorn.run(remote_app(OAuthResource.from_environment()), host=args.host, port=args.port,
+                        ssl_certfile=str(args.certfile), ssl_keyfile=str(args.keyfile),
+                        proxy_headers=False, access_log=False)
+            return
         if args.command == "mcp-config":
             print(client_config.render(args.client, args.database, args.executable))
             return
@@ -207,15 +255,38 @@ def main():
             with sessions.begin() as db:
                 result = administer(db, args.workspace, args.username, operation=args.operation,
                                     account=account, role=args.role, days=args.days)
-        elif args.command in ("init", "demo"):
+        elif args.command in ("init", "demo", "organization", "invitation", "oidc-binding", "company-calendar"):
             engine, sessions = database()
             migrate(engine)
             with sessions.begin() as db:
                 if args.command == "demo":
                     seed(db)
                     result = {"workspace": "riverstone", "synthetic": True}
-                else:
+                elif args.command == "init":
                     result = provision(db, args)
+                elif args.command == "invitation":
+                    result = invitations.manage(db, args.workspace, args.username, role=args.role,
+                                                revoke=args.operation == "revoke")
+                elif args.command == "oidc-binding":
+                    provider = oidc.Provider.from_environment()
+                    if provider is None:
+                        raise LedgerError("Configure OIDC before managing its bindings")
+                    result = oidc.manage(db, provider, args.workspace, args.username, args.subject,
+                                         revoke=args.operation == "revoke")
+                elif args.command == "company-calendar":
+                    result = accounting_calendar.configure_company(db, args.workspace, args.timezone, args.start, args.end)
+                elif args.operation == "create":
+                    row = organizations.create(db, args.name)
+                    result = {"organization": row.id, "name": row.name}
+                elif args.operation == "history":
+                    result = organizations.history(db, args.organization)
+                elif args.operation == "timezone":
+                    result = organizations.configure_timezone(db, args.organization, args.timezone)
+                elif args.operation in ("delegate-admin", "revoke-admin"):
+                    result = organizations.delegate(db, args.home, args.username, enable=args.operation == "delegate-admin")
+                else:
+                    result = organizations.change_read_grant(db, args.home, args.username, args.company,
+                                                             enable=args.operation == "grant-read")
         else:
             result = request(args)
         print(json.dumps(result, indent=2))
@@ -241,15 +312,25 @@ def provision(db, args):
     if not 1 <= len(args.name.strip()) <= 120 or args.start > args.end:
         raise LedgerError("Provide a workspace name and a valid open date range")
     tenant = str(uuid4())
+    organization_id = getattr(args, "organization", None)
+    if organization_id:
+        if not getattr(args, "managed", False):
+            raise LedgerError("Add --managed when onboarding a company into an existing organization")
+        organizations.require_organization(db, organization_id)
+    else:
+        organization_id = organizations.create(db, args.name, identifier=tenant).id
     db.add(Workspace(id=tenant, name=args.name.strip(), currency="INR", synthetic=False))
     db.flush()
+    db.add(organizations.Company(tenant=tenant, organization=organization_id))
+    operator = Principal(tenant, "local-database-operator", "reader", "", "operator", "administrator")
+    audit(db, operator, lock_workspace(db, tenant), "company_onboarded", tenant, organization=organization_id)
     db.add(Period(tenant=tenant, start=args.start, end=args.end, locked=False))
     db.add_all(Account(tenant=tenant, code=code, name=name, kind=kind) for code, name, kind in (
         ("1000", "Operating bank", "asset"), ("1100", "Trade receivables", "asset"),
         ("2000", "Trade payables", "liability"), ("3000", "Owner capital", "equity"),
         ("4000", "Sales revenue", "revenue"), ("5000", "Operating expenses", "expense")))
     if getattr(args, "managed", False):
-        return {"workspace": tenant, "mode": "managed"}
+        return {"workspace": tenant, "mode": "managed", "organization": organization_id}
     tokens = {role: token_urlsafe(32) for role in ("preparer", "approver", "reader")}
     db.add_all(Identity(tenant=tenant, name=role, role=role, token_hash=token_hash(token))
                for role, token in tokens.items())
@@ -273,6 +354,13 @@ def request(args):
               "invoices": "/invoices", "workflows": "/workflows", "exceptions": "/exceptions"}
     timeout = 65 if args.command == "assistant" and args.action == "plan" else 25 if args.command == "collect-local-documents" else 10
     with httpx.Client(base_url=api, headers=headers, timeout=timeout, trust_env=False) as client:
+        if args.command == "cash-flow":
+            params = {"start": args.start.isoformat(), "end": args.end.isoformat()}
+            if args.policy_version is not None:
+                params["policy_version"] = args.policy_version
+            response = client.get("/reports/cash-flow", params=params)
+            response.raise_for_status()
+            return response.json()
         if args.command == "collect-local-documents":
             from .folder_intake import collect
             return collect(client, args.folder, args.limit)

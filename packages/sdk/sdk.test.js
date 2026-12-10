@@ -29,6 +29,7 @@ test("requests carry scoped auth and encode inputs", async t => {
   await sdk.reportEvidence();
   await sdk.connectors();
   await sdk.invoiceAging("purchase", "2026-07-08");
+  await sdk.cashFlow("2026-07-01", "2026-07-31", 2);
   assert.deepEqual(requests.map(item => item.slice(0, 3)), [
     ["GET", "/workspace", "Bearer fixture"], ["GET", "/reports?through=2026-07-08", "Bearer fixture"],
     ["POST", "/simulate", "Bearer fixture"], ["GET", "/journals/abc%2Fdef/verification", "Bearer fixture"],
@@ -38,6 +39,7 @@ test("requests carry scoped auth and encode inputs", async t => {
     ["GET", "/reports/evidence?through=2026-07-08", "Bearer fixture"],
     ["GET", "/reports/evidence", "Bearer fixture"], ["GET", "/connectors", "Bearer fixture"],
     ["GET", "/invoices/aging?direction=purchase&as_of=2026-07-08", "Bearer fixture"],
+    ["GET", "/reports/cash-flow?start=2026-07-01&end=2026-07-31&policy_version=2", "Bearer fixture"],
   ]);
   assert.deepEqual(JSON.parse(requests[2][3]), { booked:"2026-07-08" });
 });

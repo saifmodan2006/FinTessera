@@ -26,4 +26,6 @@ jobs:
       - run: python -m pip install --no-deps -e .
       - run: npm ci --prefix extensions/n8n --ignore-scripts
       - run: npm pack ./extensions/n8n --pack-destination "$RUNNER_TEMP"
-      - run: python scripts/verify_n8n.py "$RUNNER_TEMP/n8n-nodes-fintessera-0.2.0.tgz"
+      - run: |
+          version=$(node -p "require('./extensions/n8n/package.json').version")
+          python scripts/verify_n8n.py "$RUNNER_TEMP/n8n-nodes-fintessera-$version.tgz"

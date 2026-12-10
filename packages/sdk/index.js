@@ -37,6 +37,11 @@ export class FinTessera {
     const query = through ? `?${new URLSearchParams({ through })}` : "";
     return this.#request(`/reports/evidence${query}`);
   }
+  cashFlow(start, end, policyVersion) {
+    const query = new URLSearchParams({ start, end });
+    if (policyVersion !== undefined) query.set("policy_version", String(policyVersion));
+    return this.#request(`/reports/cash-flow?${query}`);
+  }
   invoices() { return this.#request("/invoices"); }
   invoiceAging(direction, asOf) {
     return this.#request(`/invoices/aging?${new URLSearchParams({ direction, as_of: asOf })}`);

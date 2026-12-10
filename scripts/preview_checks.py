@@ -18,19 +18,30 @@ import json
 from fintessera.access import AccountInput, administer
 from fintessera.cli import provision
 from fintessera.db import database
+from fintessera.organizations import create, change_read_grant
 _, sessions = database()
 password = token_urlsafe(24)
 with sessions.begin() as db:
+    organization = create(db, "Synthetic acceptance firm").id
     workspace = provision(db, Namespace(name="Isolated acceptance fixture", start=date(2026, 4, 1),
-                          end=date(2027, 3, 31), managed=True))["workspace"]
+                          end=date(2027, 3, 31), managed=True, organization=organization))["workspace"]
+    client_company = provision(db, Namespace(name="Synthetic client books", start=date(2026, 4, 1),
+                               end=date(2027, 3, 31), managed=True, organization=organization))["workspace"]
     administer(db, workspace, "acceptance-check", operation="enroll", role="reviewer",
                account=AccountInput(username="acceptance-check", password=password))
-print(json.dumps({"workspace": workspace, "username": "acceptance-check", "password": password}))
+    change_read_grant(db, workspace, "acceptance-check", client_company, enable=True)
+print(json.dumps({"workspace": workspace, "username": "acceptance-check", "password": password,
+                  "client_company": client_company}))
 """
 
 
+def portfolio_fixture(compose):
+    return json.loads(compose("exec", "-T", "api", "python", "-c", MEMBER_FIXTURE, capture=True))
+
+
 def session_checks(web, compose):
-    credentials = json.loads(compose("exec", "-T", "api", "python", "-c", MEMBER_FIXTURE, capture=True))
+    fixture = portfolio_fixture(compose)
+    credentials = {key: fixture[key] for key in ("workspace", "username", "password")}
     cookies = CookieJar()
     browser = build_opener(HTTPCookieProcessor(cookies))
 

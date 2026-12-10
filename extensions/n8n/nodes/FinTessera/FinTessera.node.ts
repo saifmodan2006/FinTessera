@@ -6,6 +6,8 @@ import type {
 const OPERATIONS = [
   { name: "Compare Statement", value: "statement", action: "Compare a statement" },
   { name: "Get Bank Proposals", value: "bank", action: "Get bank reconciliation proposals" },
+  { name: "Get Budget Variance", value: "budget", action: "Get budget variance against posted actuals" },
+  { name: "Get Cash Flow", value: "cashFlow", action: "Get the direct method cash flow statement" },
   { name: "Get Close Package", value: "close", action: "Get a prepared month-end package" },
   { name: "Get Exceptions", value: "exceptions", action: "Get unresolved exceptions" },
   { name: "Get Financial Report", value: "report", action: "Get the financial report" },
@@ -45,6 +47,20 @@ async function requestOptions(context: IExecuteFunctions, index: number, operati
     case "report": {
       const cutoff = read("through");
       return { url: "/reports", qs: cutoff ? { through: dateString(cutoff) } : {} };
+    }
+    case "cashFlow": {
+      const policy = Number(read("cashPolicyVersion"));
+      if (!Number.isSafeInteger(policy) || policy < 0) throw new Error("Enter a valid cash flow policy version.");
+      return { url: "/reports/cash-flow", qs: { start: dateString(read("periodStart")), end: dateString(read("periodEnd")),
+        ...(policy > 0 ? { policy_version: policy } : {}) } };
+    }
+    case "budget": {
+      const slug = read("budgetId");
+      const version = Number(read("budgetVersion"));
+      const month = Number(read("budgetMonth"));
+      if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(slug) || !Number.isSafeInteger(version) || version < 1
+          || !Number.isInteger(month) || month < 0 || month > 12) throw new Error("Enter a valid budget, version and fiscal month.");
+      return { url: `/planning/budgets/${slug}/${version}/variance`, qs: month > 0 ? { month } : {} };
     }
     case "exceptions":
       return { url: "/exceptions" };
@@ -114,6 +130,19 @@ export class FinTessera implements INodeType {
         options: OPERATIONS, default: "report" },
       { displayName: "Through Date", name: "through", type: "string", default: "", placeholder: "YYYY-MM-DD",
         displayOptions: { show: { operation: ["report"] } } },
+      { displayName: "Period Start", name: "periodStart", type: "string", default: "", required: true, placeholder: "YYYY-MM-DD",
+        displayOptions: { show: { operation: ["cashFlow"] } } },
+      { displayName: "Period End", name: "periodEnd", type: "string", default: "", required: true, placeholder: "YYYY-MM-DD",
+        displayOptions: { show: { operation: ["cashFlow"] } } },
+      { displayName: "Cash Policy Version", name: "cashPolicyVersion", type: "number", default: 0,
+        description: "Use zero to select the latest policy", displayOptions: { show: { operation: ["cashFlow"] } } },
+      { displayName: "Budget ID", name: "budgetId", type: "string", default: "", required: true,
+        displayOptions: { show: { operation: ["budget"] } } },
+      { displayName: "Budget Version", name: "budgetVersion", type: "number", default: 1, required: true,
+        displayOptions: { show: { operation: ["budget"] } } },
+      { displayName: "Fiscal Month", name: "budgetMonth", type: "number", default: 0,
+        description: "Use zero for the budget year or enter a month from 1 to 12",
+        displayOptions: { show: { operation: ["budget"] } } },
       { displayName: "As Of Date", name: "asOf", type: "string", default: "", required: true, placeholder: "YYYY-MM-DD",
         displayOptions: { show: { operation: ["payable", "receivable", "statement"] } } },
       { displayName: "Bank Reference", name: "reference", type: "string", default: "", required: true,
