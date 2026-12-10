@@ -302,7 +302,8 @@ def calculate(db, asset, data):
                 lines.append(debit(category["disposal_loss"], -gain))
     if sum(line.debit for line in lines) > LIMIT:
         raise ledger.LedgerError("Asset journal exceeds the transaction limit")
-    return Proposal(booked=data.booked, memo=f"Asset {data.action} · {asset.definition['reference']}"[:160],
+    evidence_digest = ledger.digest([asset.definition, data.model_dump(mode="json")])
+    return Proposal(booked=data.booked, memo=f"Asset {data.action} · {asset.definition['reference'][:65]} · {evidence_digest}",
                     lines=lines), amount
 
 
@@ -320,6 +321,7 @@ def prepare(db, actor, identifier, data):
     run = ledger.prepare(db, actor, source, proposal, {
         "kind": "fixed_asset", "asset_id": asset.id, "booking": data.model_dump(mode="json"), "amount_minor": amount,
     })
+    db.flush()
     db.add(Operation(tenant=actor.tenant, run_id=run.id, asset_id=asset.id))
     return run
 
