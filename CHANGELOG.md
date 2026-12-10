@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Dated close packages can check expected invoices, normalized statements and purchase evidence, flag possible duplicate scans, and simulate proposed adjustments.
+- Grouped bank reconciliation can include mixed-sign INR settlements, with configurable date and amount tolerances and exact-net confirmation.
 
 ## 0.7.0 developer preview
 

@@ -3,6 +3,7 @@
 ## Close preparation development
 
 - Version 2 close packets compare supplied expected invoices, normalized counterparty statements and purchasing records. They flag possible duplicate scans and simulate proposed adjustments with no posting. The saved snapshot still requires an independent review and becomes outdated when the books change. Fixed asset and inventory review, collection of external statements, and exception assignment remain open. [Close evidence guide](MONTH-END-PREPARATION.md)
+- Grouped bank reconciliation supports explicitly enabled mixed-sign INR settlements, with posted fees or refunds and selectable date and amount tolerances. Confirmation still requires exact nonzero net totals and acquires the existing exclusive claims. [Grouped bank reconciliation](BANK-MATCH-BATCHES.md)
 
 ## Public 0.7.0 developer preview
 
