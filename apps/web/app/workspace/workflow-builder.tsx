@@ -25,7 +25,9 @@ type Schedule = {id: string; slug: string; version: number; owner: string; every
 type CloseExport = {
   status: string;
   packet: { company: string; period_start: string; period_end: string; snapshot_sha256: string;
-    exceptions: Record<string, number>; manual_review: string[]; period_profit_and_loss: Record<string, number> };
+    exceptions: Record<string, number>; manual_review: string[]; period_profit_and_loss: Record<string, number>;
+    supporting_checks?: { adjustments: {reference: string; explanation: string; problem: string | null;
+      simulation: {profit_change: number} | null}[] } };
 };
 
 export function WorkflowBuilder({ api, identity }: { api: Api; identity: WorkspaceIdentity }) {
@@ -226,6 +228,18 @@ export function WorkflowBuilder({ api, identity }: { api: Api; identity: Workspa
                 <dl className="details">{Object.entries(packageData.packet.exceptions).map(([name, count]) =>
                   <div key={name}><dt>{human(name)}</dt><dd>{count}</dd></div>)}</dl>
                 <p>Independent review covers {packageData.packet.manual_review.join(", ").toLowerCase()}.</p>
+                {packageData.packet.supporting_checks?.adjustments.map(adjustment => <div key={adjustment.reference}>
+                  <h4>{adjustment.reference}</h4><p>{adjustment.explanation}</p>
+                  {adjustment.simulation && <p>Profit change {money(adjustment.simulation.profit_change)}</p>}
+                  {adjustment.problem && <p>{adjustment.problem}</p>}
+                  {editable && (isOwner || packageData.status === "completed") &&
+                    ["awaiting_review", "completed"].includes(packageData.status) && adjustment.simulation &&
+                    <button type="button" className="button" disabled={busy} onClick={() => perform(async () => {
+                      const query = new URLSearchParams({reference: adjustment.reference});
+                      await api(path + "/close-adjustment?" + query, {method: "POST"});
+                      return "Adjustment draft saved. Open Approvals for independent review.";
+                    })}>Prepare adjustment draft</button>}
+                </div>)}
                 <button type="button" className="button" onClick={() => {
                   const url = URL.createObjectURL(new Blob([JSON.stringify(packageData, null, 2)], {type: "application/json"}));
                   const link = document.createElement("a");

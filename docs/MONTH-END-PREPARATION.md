@@ -19,4 +19,4 @@ Add an optional `evidence` object to the `month_end_packet` node or paste the sa
 | `purchases` | Normalized [purchase records](THREE-WAY-MATCH.md) | Compare orders, receipts and invoice lines supplied for this period. |
 | `adjustments` | `reference`, `explanation`, and a journal `proposal` | Export an exact simulation or a validation finding for independent review. |
 
-The packet flags scans with the same extracted number, date and total for investigation. These may be different suppliers' documents. The supplied invoice manifest defines the scope of the completeness check. Use FinTessera's existing draft and approval workflow to post an independently reviewed adjustment.
+The packet flags scans with the same extracted number, date and total for investigation. These may be different suppliers' documents. The supplied invoice manifest defines the scope of the completeness check. Select **Prepare adjustment draft** to send a valid simulation to the existing approval queue. Posting rechecks the original close snapshot and requires independent approval. A draft with stale evidence must be prepared again from a fresh packet and a new reference.

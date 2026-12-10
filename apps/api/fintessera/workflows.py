@@ -259,6 +259,30 @@ def close_package(db, tenant, run):
             "current_snapshot_sha256": observed, "packet": prepared, "review": review}
 
 
+def prepare_close_adjustment(db, actor, run_id, reference):
+    ledger.require(actor, "preparer")
+    ledger.lock_workspace(db, actor.tenant)
+    run = get_run(db, actor.tenant, run_id)
+    if run.owner != actor.name and run.status != "completed":
+        raise ledger.LedgerError("Only the workflow preparer can draft an adjustment before sign-off", 403)
+    package = close_package(db, actor.tenant, run)
+    if package["status"] not in ("awaiting_review", "completed"):
+        raise ledger.LedgerError("Prepare adjustments from a current close packet", 409)
+    packet = package["packet"]
+    row = next((item for item in packet.get("supporting_checks", {}).get("adjustments", [])
+                if item["reference"].casefold() == reference.casefold()), None)
+    if row is None:
+        raise ledger.LedgerError("This close packet has no such adjustment", 404)
+    if row["problem"] or not row["simulation"]:
+        raise ledger.LedgerError("Resolve the adjustment validation finding first", 409)
+    proposal = Proposal.model_validate(row["proposal"])
+    source = "close-adjustment:" + ledger.digest([packet["period_start"], reference.casefold()])
+    return ledger.prepare(db, actor, source, proposal, {
+        "kind": "close_adjustment", "workflow_run": run_id, "period_end": packet["period_end"],
+        "reference": row["reference"], "explanation": row["explanation"], "close_snapshot_sha256": packet["snapshot_sha256"],
+    })
+
+
 def cancel(db, actor, run_id):
     ledger.require(actor, "preparer")
     revision = ledger.lock_workspace(db, actor.tenant)

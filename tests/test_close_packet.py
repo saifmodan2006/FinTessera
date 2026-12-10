@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from fintessera import scheduler
 from fintessera.api import create_app
 from fintessera.db import database
-from tests.test_accounting import APPROVER, OTHER, PREP, READ, client, url
+from tests.test_accounting import APPROVER, OTHER, PREP, READ, approve, client, execute, url
 from tests.test_procurement import purchase_example
 from tests.test_subledger import settle
 
@@ -60,12 +60,23 @@ def test_close_evidence_is_executed_and_review_becomes_stale(client):
     assert checks["expected_invoices"][0]["journal_id"] is None
     assert checks["statements"][0]["difference_minor"] == 1250
     assert checks["adjustments"][0]["simulation"]["profit_change"] == -1300
+    adjustment = execution + "/close-adjustment?reference=ACCRUE-01"
+    assert client.post(adjustment, headers=READ, content=b"").status_code == 403
+    drafted = client.post(adjustment, headers=PREP, content=b"")
+    assert drafted.status_code == 201, drafted.text
+    prepared = drafted.json()
+    assert prepared["status"] == "pending"
+    assert prepared["evidence"]["close_snapshot_sha256"] == package["snapshot_sha256"]
+    assert client.post(adjustment, headers=PREP, content=b"").status_code == 409
+    token = approve(client, prepared).json()["token"]
     assert client.get("/reports", headers=READ).json() == before
     draft = client.post("/documents/invoice", headers=PREP, json={**invoice, "total": "12.50", "currency": "INR"})
     assert draft.status_code == 201, draft.text
     settle(client, draft.json())
     assert client.get(execution + "/close-package", headers=READ).json()["status"] == "outdated"
     assert client.post(execution + "/advance", headers=APPROVER, json={"checkpoint": 1}).status_code == 409
+    assert client.post(adjustment, headers=PREP, content=b"").status_code == 409
+    assert execute(client, prepared, token).status_code == 409
     node["evidence"]["statements"][0]["as_of"] = "2026-07-30"
     assert client.put(path, headers=PREP, json={**payload, "expected_version": 1}).status_code == 422
 
