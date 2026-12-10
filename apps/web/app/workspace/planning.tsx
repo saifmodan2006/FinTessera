@@ -54,7 +54,7 @@ export function PlanningWorkspace({ api, identity }: { api: Api; identity: Works
         </>;
       }}</Resource>
       {budgetPath && <Resource<Variance> key={budgetPath} api={api} path={budgetPath} version={revision}>{report =>
-        <div className="table-scroll"><table>
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Budget comparison table"><table>
           <caption>Budget comparison from {report.start} to {report.end} in INR</caption>
           <thead><tr><th scope="col">Account</th><th scope="col">Budget</th><th scope="col">Actual</th>
             <th scope="col">Variance</th><th scope="col">Prior year</th></tr></thead>
@@ -86,7 +86,7 @@ export function PlanningWorkspace({ api, identity }: { api: Api; identity: Works
           Posted cash on {report.as_of} was {money(report.opening_cash_minor)}.</p>
         <p>Assumes collection of {report.assumptions.receipt_bps / 100}% of open customer invoices.
           Undated invoices use {report.assumptions.undated_days} days from the as-of date.</p>
-        <div className="table-scroll"><table>
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Projected cash movements table"><table>
           <caption>Modeled invoice cash movements in INR</caption>
           <thead><tr><th scope="col">Date</th><th scope="col">Receipts</th><th scope="col">Payments</th>
             <th scope="col">Projected balance</th></tr></thead>
