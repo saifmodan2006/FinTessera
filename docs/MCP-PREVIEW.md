@@ -27,3 +27,5 @@ The development branch adds `get_invoice_aging` with an explicit reporting date 
 The 0.7.0 preview adds `get_credit_balances` and `verify_accounting_migration`, for 23 reader tools over stdio and the optional local Streamable HTTP endpoint. The HTTP transport requires a managed reader credential and exposes only the read catalog. [Credit register](CREDIT-REGISTER.md) · [Migration verification](MIGRATION-VERIFIER.md) · [HTTP setup](MCP-HTTP.md)
 
 The 0.8.0 preview adds `get_close_package` with a workflow run UUID, for 24 reader tools. The tool returns the saved packet and recomputes whether its evidence is current. Use the authenticated accounting workspace for independent review and posting. [Close evidence](MONTH-END-PREPARATION.md)
+
+The 0.9.0 preview adds `get_cash_flow`, `get_budget_variance` and `get_cash_forecast`, for 27 read-only tools. Operators can configure a separate OAuth-protected remote process for a compatible identity provider. The public MCP Registry entry starts a credential-free local synthetic demo. [Remote MCP setup](MCP-OAUTH.md)

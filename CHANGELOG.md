@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 developer preview
+
+- Group managed company workspaces into organizations with explicit read grants, delegated grant management and single-use company invitations.
+- Add optional company-bound OIDC sign-in and a separate OAuth-protected read-only MCP transport.
+- Resolve recurring close periods in the company timezone, persist the date window and stop for independent review.
+- Reconcile direct-method cash flow to posted journal evidence, compare versioned budgets with actuals and project invoice cash under explicit assumptions.
+- Add four portable accounting procedures and native n8n cash flow and budget reads.
+
 ## 0.8.0 developer preview
 
 - Dated close packages can check expected invoices, normalized statements and purchase evidence, flag possible duplicate scans, and simulate proposed adjustments.
