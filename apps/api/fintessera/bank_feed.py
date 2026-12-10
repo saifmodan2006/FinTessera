@@ -112,6 +112,10 @@ def linked_journals(db, tenant, reference):
 
 def unused_cash(db, row, exact):
     from .bank_reconciliation import available_cash
+    from .foreign_bank import Detail
+
+    if db.get(Detail, (row.tenant, row.reference)) is not None:
+        return []
 
     cash = available_cash(row.tenant)
     amount = cash.c.amount

@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 from sqlalchemy import and_, select
 
-from . import credits, ledger, procurement, statements, subledger
+from . import cash_flow, credits, fixed_assets, inventory, ledger, procurement, statements, subledger
 from .bank_feed import GroupedMatch
 from .bank_reconciliation import BankClaim
 from .intake import DocumentReview
@@ -212,6 +212,28 @@ def collect(db, tenant, node, *, require_open=True):
         checks, counts, pending = supporting_checks(db, tenant, node, eligible)
         result.update(format="fintessera.close-preparation/v2", supporting_checks=checks,
                       exceptions={**result["exceptions"], **counts}, manual_review=pending)
+    assets = fixed_assets.report(db, tenant, cutoff)
+    stock = inventory.report(db, tenant, cutoff)
+    if assets["assets"]:
+        due = []
+        for asset in assets["assets"]:
+            policy = fixed_assets.AssetInput.model_validate({name: asset[name] for name in fixed_assets.AssetInput.model_fields})
+            if asset["status"] == "active":
+                unpaid = fixed_assets.allowed_depreciation(policy, cutoff) - asset["accumulated_minor"]
+                if unpaid > 0:
+                    due.append({"asset_id": asset["id"], "unposted_minor": unpaid})
+        assets["unposted_depreciation"] = due
+        result["fixed_assets"] = assets
+        result["exceptions"]["asset_review"] = len(due) + sum(bool(row["difference_minor"]) for row in assets["controls"])
+    if stock["products"]:
+        result["inventory"] = stock
+        result["exceptions"]["inventory_differences"] = sum(bool(row["difference_minor"]) for row in stock["products"])
+    if db.scalar(select(cash_flow.Policy.version).where(cash_flow.Policy.tenant == tenant).limit(1)) is not None:
+        cash = cash_flow.statement(db, tenant, start, cutoff)
+        result["cash_flow"] = cash
+        result["exceptions"]["cash_classification"] = len(cash["exceptions"])
+    checked = {"Fixed assets": "fixed_assets", "Inventory": "inventory"}
+    result["manual_review"] = [label for label in result["manual_review"] if checked.get(label) not in result]
     snapshot = ledger.digest([result, ledger.digest(register)])
     return result | {"snapshot_sha256": snapshot}
 

@@ -66,12 +66,18 @@ class ReleaseMatch(Input):
     reason: Reference
 
 
-def available_bank(tenant):
+def available_bank(tenant, *, foreign=None):
     legacy_groups = select(bank_feed.GroupedMatch.reference).where(bank_feed.GroupedMatch.tenant == tenant)
     claimed = select(BankClaim.reference).where(BankClaim.tenant == tenant)
-    return select(BankRow).where(
+    query = select(BankRow).where(
         BankRow.tenant == tenant, BankRow.matched_journal.is_(None),
         BankRow.reference.not_in(legacy_groups), BankRow.reference.not_in(claimed))
+    if foreign is None:
+        return query
+    from .foreign_bank import Detail
+
+    marked = select(Detail.reference).where(Detail.tenant == tenant)
+    return query.where(BankRow.reference.in_(marked) if foreign else BankRow.reference.not_in(marked))
 
 
 def journal_claimed(db, tenant, journal_id):
@@ -119,7 +125,7 @@ def proposals(db, tenant, reference, tolerance, date_window=DATE_WINDOW, allow_m
     anchor = db.get(BankRow, (tenant, reference.casefold()))
     if anchor is None:
         raise ledger.LedgerError("Bank record not found", 404)
-    available = available_bank(tenant)
+    available = available_bank(tenant, foreign=False)
     if db.scalar(available.where(BankRow.reference == anchor.reference)) is None:
         return {"proposals": [], "truncated": False}
     low = date.fromordinal(max(date.min.toordinal(), anchor.booked.toordinal() - date_window))
@@ -169,24 +175,36 @@ def proposals(db, tenant, reference, tolerance, date_window=DATE_WINDOW, allow_m
             "truncated": len(scored) > RESULT_LIMIT or max(len(bank_candidates), len(cash_candidates)) > ROW_LIMIT}
 
 
-def confirm(db, actor, selection):
-    ledger.require(actor, "approver")
-    revision = ledger.lock_workspace(db, actor.tenant)
+def inspect_selection(db, tenant, selection, *, foreign):
     references = {value.casefold() for value in selection.bank_references}
     journal_ids = {str(value) for value in selection.journal_ids}
     if len(references) != len(selection.bank_references) or len(journal_ids) != len(selection.journal_ids):
         raise ledger.LedgerError("Select distinct bank records and journals")
-    rows = list(db.scalars(available_bank(actor.tenant).where(BankRow.reference.in_(references))))
-    cash = available_cash(actor.tenant)
+    rows = list(db.scalars(available_bank(tenant, foreign=foreign).where(BankRow.reference.in_(references))))
+    cash = available_cash(tenant)
     journals = db.execute(select(cash).where(cash.c.id.in_(journal_ids))).all()
     if len(rows) != len(references) or len(journals) != len(journal_ids):
         raise ledger.LedgerError("The selected bank records or journals are unavailable", 409)
-    amounts = [row.amount for row in rows] + [amount for _, _, amount in journals]
     evidence = proposal(rows, journals, selection.date_window_days, selection.allow_mixed_sign)
+    if foreign:
+        from .foreign_bank import group_evidence
+
+        evidence["foreign"] = group_evidence(db, tenant, rows, journals)
+    return evidence
+
+
+def confirm(db, actor, selection, *, foreign=False):
+    ledger.require(actor, "approver")
+    revision = ledger.lock_workspace(db, actor.tenant)
+    evidence = inspect_selection(db, actor.tenant, selection, foreign=foreign)
+    references = [row["reference"] for row in evidence["bank_rows"]]
+    journal_ids = [row["journal_id"] for row in evidence["cash_journals"]]
+    amounts = [row["amount_minor"] for row in evidence["bank_rows"] + evidence["cash_journals"]]
     if 0 in amounts or not evidence["bank_net_minor"] or (evidence["mixed_sign"] and not selection.allow_mixed_sign):
         raise ledger.LedgerError("Require nonzero amounts and explicitly allow mixed directions for a net settlement", 409)
-    if not evidence["confirmable"] or evidence["date_span_days"] > selection.date_window_days:
-        raise ledger.LedgerError("Selected bank and cash totals must balance within the selected date window", 409)
+    if (not evidence["confirmable"] or evidence["date_span_days"] > selection.date_window_days
+            or (foreign and not evidence["foreign"]["confirmable"])):
+        raise ledger.LedgerError("Selected cash totals must balance in each applicable currency within the date window", 409)
     batch = MatchBatch(tenant=actor.tenant, id=str(uuid4()), status="matched", evidence=evidence)
     db.add(batch)
     db.flush()

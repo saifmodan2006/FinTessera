@@ -47,6 +47,12 @@ def main():
     doctor.add_argument("--skills-root", type=Path, default=Path("skills"))
     doctor.add_argument("--check-erpnext", action="store_true", help="Probe the configured ERPNext reader")
     commands.add_parser("reports", help="Read the trial balance and statements")
+    assets = commands.add_parser("fixed-assets", help="Read the asset register or a dated depreciation schedule")
+    assets.add_argument("--through", type=date.fromisoformat, required=True)
+    assets.add_argument("--asset-id", type=valid_uuid)
+    inventory = commands.add_parser("inventory-valuation", help="Read dated stock and ledger reconciliation")
+    inventory.add_argument("--through", type=date.fromisoformat, required=True)
+    inventory.add_argument("--sku")
     cash_flow = commands.add_parser("cash-flow", help="Read the direct-method cash flow statement")
     cash_flow.add_argument("--start", type=date.fromisoformat, required=True)
     cash_flow.add_argument("--end", type=date.fromisoformat, required=True)
@@ -354,6 +360,18 @@ def request(args):
               "invoices": "/invoices", "workflows": "/workflows", "exceptions": "/exceptions"}
     timeout = 65 if args.command == "assistant" and args.action == "plan" else 25 if args.command == "collect-local-documents" else 10
     with httpx.Client(base_url=api, headers=headers, timeout=timeout, trust_env=False) as client:
+        if args.command == "inventory-valuation":
+            params = {"through": args.through.isoformat()}
+            if args.sku:
+                params["sku"] = args.sku
+            response = client.get("/inventory", params=params)
+            response.raise_for_status()
+            return response.json()
+        if args.command == "fixed-assets":
+            path = f"/assets/{args.asset_id}/schedule" if args.asset_id else "/assets"
+            response = client.get(path, params={"through": args.through.isoformat()})
+            response.raise_for_status()
+            return response.json()
         if args.command == "cash-flow":
             params = {"start": args.start.isoformat(), "end": args.end.isoformat()}
             if args.policy_version is not None:

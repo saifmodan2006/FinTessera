@@ -15,7 +15,7 @@ FinTessera is a local-first accounting automation preview. Turn a structured inv
 Requires Docker with Compose.
 
 ```sh
-git clone --branch v0.9.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
+git clone --branch v0.10.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
 cd FinTessera
 docker compose up -d --build --wait
 ```
@@ -36,7 +36,7 @@ Open [API documentation](http://127.0.0.1:8088/docs) for endpoints and request s
 - Structured invoice imports with source hashes, PDF extraction review and local OCR. Bank CSV, OFX and spreadsheet review with exact cash matches, duplicates and uncategorized transactions.
 - Normalized purchase-to-GSTR-2B comparison with duplicate and discrepancy review.
 - Persistent review states, separate approver identity, token expiry, single-use posting and readback evidence.
-- Conversational plans over 14 deterministic accounting checks, 23 portable skills, and 27 read-only MCP tools. Stdio and authenticated loopback HTTP remain available. Deployments can opt into OAuth-protected HTTPS. [MCP setup](docs/MCP-PREVIEW.md) · [Remote setup](docs/MCP-OAUTH.md)
+- Conversational plans over 14 deterministic accounting checks, 25 portable skills, and 32 read-only MCP tools. Stdio and authenticated loopback HTTP remain available. Deployments can opt into OAuth-protected HTTPS. [MCP setup](docs/MCP-PREVIEW.md) · [Remote setup](docs/MCP-OAUTH.md)
 - Dated payable and receivable aging, supplier and customer statement reconciliation, and normalized three-way purchase matching. [Statement comparison](docs/STATEMENT-RECONCILIATION.md) · [Purchase matching](docs/THREE-WAY-MATCH.md)
 - Original-currency payments and partial invoice settlement with dated INR cash and realized exchange gains and losses.
 - Versioned workflows with scheduled reads, human review checkpoints and digest-checked export and import.
@@ -46,6 +46,10 @@ Open [API documentation](http://127.0.0.1:8088/docs) for endpoints and request s
 For a standalone installation, download the Python wheel, npm tarball, MCP bundle or Agent Skills archive from the release. [Downloads and checksums](https://github.com/saifmodan2006/FinTessera/releases) · [Installation profiles](docs/INSTALL.md)
 
 ## Accounting workflows
+
+- Reconcile the fixed asset register, depreciation and disposals to posted journals. [Fixed assets](docs/FIXED-ASSETS.md)
+- Track warehouse quantities and moving-average COGS, partial returns and booked stock valuation. [Inventory](docs/INVENTORY.md)
+- Assign and independently resolve accounting cases. Compare original-currency and converted INR amounts before confirming foreign bank groups. [Accounting cases](docs/ACCOUNTING-CASES.md) · [Foreign bank reconciliation](docs/FOREIGN-BANK.md)
 
 - Prepare INR advances, invoice-linked credit notes, applications and unused advance refunds for independent posting approval. Review dated balances and control accounts. [Credit register](docs/CREDIT-REGISTER.md)
 - Compare groups of up to three bank rows and three posted cash journals. Approvers can confirm exact totals and release matches with an audit reason. [Grouped reconciliation](docs/BANK-MATCH-BATCHES.md)

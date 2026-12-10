@@ -42,6 +42,12 @@ export class FinTessera {
     if (policyVersion !== undefined) query.set("policy_version", String(policyVersion));
     return this.#request(`/reports/cash-flow?${query}`);
   }
+  fixedAssets(through) {
+    return this.#request(`/assets?${new URLSearchParams({ through })}`);
+  }
+  assetSchedule(assetId, through) {
+    return this.#request(`/assets/${encodeURIComponent(assetId)}/schedule?${new URLSearchParams({ through })}`);
+  }
   invoices() { return this.#request("/invoices"); }
   invoiceAging(direction, asOf) {
     return this.#request(`/invoices/aging?${new URLSearchParams({ direction, as_of: asOf })}`);

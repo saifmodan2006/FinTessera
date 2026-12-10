@@ -102,7 +102,11 @@ def prepare(db, actor, source, proposal, evidence, reversal_of=None):
     revision = lock_workspace(db, actor.tenant)
     validate(db, actor.tenant, proposal)
     from .credits import RESERVED
+    from .fixed_assets import require_bookkeeping_path as require_asset_path
+    from .inventory import require_bookkeeping_path as require_inventory_path
 
+    require_asset_path(db, actor.tenant, proposal, evidence, reversal_of)
+    require_inventory_path(db, actor.tenant, proposal, evidence, reversal_of)
     if (not reversal_of and any(line.account in RESERVED for line in proposal.lines)
             and evidence.get("kind") not in ("credit_source", "credit_application", "advance_refund")):
         raise LedgerError("Use the credit workflow for advances and credits control accounts", 409)
@@ -182,11 +186,19 @@ def verification(db, tenant, journal_id):
 def validate_posting_inputs(db, run, proposal):
     from .bank_reconciliation import journal_claimed
     from .credits import validate_posting as validate_credit
+    from .fixed_assets import require_bookkeeping_path as require_asset_path, validate_posting as validate_asset
+    from .inventory import require_bookkeeping_path as require_inventory_path, validate_posting as validate_inventory
+    from .foreign_bank import validate_posting as validate_foreign_bank
     from .subledger import validate_posting
 
     validate(db, run.tenant, proposal)
     validate_posting(db, run, proposal)
     validate_credit(db, run, proposal)
+    require_asset_path(db, run.tenant, proposal, run.evidence, run.reversal_of)
+    validate_asset(db, run, proposal)
+    require_inventory_path(db, run.tenant, proposal, run.evidence, run.reversal_of)
+    validate_inventory(db, run, proposal)
+    validate_foreign_bank(db, run, proposal)
     if run.evidence.get("kind") == "close_adjustment":
         from .workflows import close_package, get_run as get_workflow_run
 
@@ -200,6 +212,8 @@ def validate_posting_inputs(db, run, proposal):
 
 
 def execute(db, actor, run_id, token):
+    from .inventory import record_posting as record_inventory
+
     require(actor, "approver")
     revision = lock_workspace(db, actor.tenant)
     run = get_run(db, actor.tenant, run_id)
@@ -223,6 +237,7 @@ def execute(db, actor, run_id, token):
     result = verification(db, actor.tenant, journal.id)
     if result["status"] != "verified":
         raise LedgerError("Posting rolled back after a readback mismatch", 409)
+    record_inventory(db, run, journal, revision)
     run.status, run.approval_hash = "verified", None
     audit(db, actor, revision, "posted_verified", run.id, journal_id=journal.id, digest=run.digest)
     return result

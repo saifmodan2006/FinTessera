@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import date
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Query, Request
@@ -13,8 +13,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import (
-    access, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
-    migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
+    access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
+    fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -62,7 +62,7 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
         yield
         engine.dispose()
 
-    app = FastAPI(title="FinTessera", version="0.9.0", lifespan=lifespan)
+    app = FastAPI(title="FinTessera", version="0.10.0", lifespan=lifespan)
     bearer = HTTPBearer(auto_error=False)
     throttle = access.LoginThrottle()
 
@@ -182,6 +182,58 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.get("/reports")
     def reports(db: Db, actor: Actor, through: date | None = None):
         return ledger.report(db, actor.tenant, through)
+
+    @app.get("/assets")
+    def assets(db: Db, actor: Actor, through: date):
+        return fixed_assets.report(db, actor.tenant, through)
+
+    @app.get("/assets/categories")
+    def asset_categories(db: Db, actor: Actor):
+        return fixed_assets.categories(db, actor.tenant)
+
+    @app.post("/assets/categories", status_code=201)
+    def create_asset_category(data: fixed_assets.CategoryInput, db: Db, actor: Actor):
+        return fixed_assets.save_category(db, actor, data)
+
+    @app.post("/assets", status_code=201)
+    def register_asset(data: fixed_assets.AssetInput, db: Db, actor: Actor):
+        return fixed_assets.register(db, actor, data)
+
+    @app.get("/assets/{asset_id}/schedule")
+    def asset_schedule(asset_id: UUID, through: date, db: Db, actor: Actor):
+        return fixed_assets.asset_schedule(db, actor.tenant, str(asset_id), through)
+
+    @app.post("/assets/{asset_id}/transfers", status_code=201)
+    def transfer_asset(asset_id: UUID, data: fixed_assets.TransferInput, db: Db, actor: Actor):
+        return fixed_assets.transfer(db, actor, str(asset_id), data)
+
+    @app.post("/assets/{asset_id}/drafts", status_code=201)
+    def prepare_asset(asset_id: UUID, data: fixed_assets.Booking, db: Db, actor: Actor):
+        return run_info(fixed_assets.prepare(db, actor, str(asset_id), data))
+
+    @app.get("/inventory/catalog")
+    def inventory_catalog(db: Db, actor: Actor):
+        return inventory.catalog(db, actor.tenant)
+
+    @app.post("/inventory/products", status_code=201)
+    def create_product(data: inventory.ProductInput, db: Db, actor: Actor):
+        return inventory.save_product(db, actor, data)
+
+    @app.post("/inventory/warehouses", status_code=201)
+    def create_warehouse(data: inventory.WarehouseInput, db: Db, actor: Actor):
+        return inventory.save_warehouse(db, actor, data)
+
+    @app.get("/inventory")
+    def inventory_report(db: Db, actor: Actor, through: date, sku: inventory.Code | None = None):
+        return inventory.report(db, actor.tenant, through, sku)
+
+    @app.post("/inventory/products/{sku}/drafts", status_code=201)
+    def prepare_stock_movement(sku: inventory.Code, data: inventory.Movement, db: Db, actor: Actor):
+        return run_info(inventory.prepare(db, actor, sku, data))
+
+    @app.post("/inventory/products/{sku}/transfers", status_code=201)
+    def transfer_stock(sku: inventory.Code, data: inventory.TransferInput, db: Db, actor: Actor):
+        return inventory.transfer(db, actor, sku, data)
 
     @app.get("/reports/evidence")
     def report_evidence(db: Db, actor: Actor, through: date | None = None):
@@ -442,6 +494,26 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     def confirm_bank_batch(data: bank_reconciliation.MatchSelection, db: Db, actor: Actor):
         return bank_reconciliation.confirm(db, actor, data)
 
+    @app.get("/bank/foreign")
+    def read_foreign_bank(start: date, end: date, db: Db, actor: Actor):
+        return foreign_bank.review(db, actor.tenant, start, end)
+
+    @app.post("/bank/foreign/import", status_code=201)
+    def import_foreign_bank(data: foreign_bank.Statement, db: Db, actor: Actor):
+        return foreign_bank.import_statement(db, actor, data)
+
+    @app.post("/bank/foreign/journal-drafts", status_code=201)
+    def prepare_foreign_bank_leg(data: foreign_bank.Leg, db: Db, actor: Actor):
+        return run_info(foreign_bank.prepare_leg(db, actor, data))
+
+    @app.post("/bank/foreign/match-preview")
+    def inspect_foreign_bank(data: bank_reconciliation.MatchSelection, db: Db, actor: Actor):
+        return bank_reconciliation.inspect_selection(db, actor.tenant, data, foreign=True)
+
+    @app.post("/bank/foreign/match-batches", status_code=201)
+    def match_foreign_bank(data: bank_reconciliation.MatchSelection, db: Db, actor: Actor):
+        return bank_reconciliation.confirm(db, actor, data, foreign=True)
+
     @app.get("/bank/match-batches/{identifier}")
     def read_bank_batch(identifier: UUID, db: Db, actor: Actor):
         return bank_reconciliation.read_batch(db, actor.tenant, str(identifier))
@@ -590,6 +662,38 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.get("/exceptions")
     def exceptions_inbox(db: Db, actor: Actor):
         return exceptions.inbox(db, actor.tenant)
+
+    @app.get("/accounting-cases")
+    def case_queue(db: Db, actor: Actor, state: accounting_cases.State | None = None,
+                   severity: accounting_cases.Severity | None = None,
+                   category: accounting_cases.Category | None = None,
+                   q: Annotated[str, Query(min_length=1, max_length=100)] | None = None):
+        return accounting_cases.queue(db, actor.tenant, state, severity, category, q)
+
+    @app.get("/accounting-cases/{identifier}")
+    def case_detail(identifier: UUID, db: Db, actor: Actor):
+        return accounting_cases.detail(db, actor.tenant, str(identifier))
+
+    @app.post("/accounting-cases", status_code=201)
+    def create_case(data: accounting_cases.Finding, db: Db, actor: Actor):
+        return accounting_cases.create(db, actor, data)
+
+    @app.post("/accounting-cases/assign")
+    def assign_cases(data: accounting_cases.Assignment, db: Db, actor: Actor):
+        return accounting_cases.assign(db, actor, data)
+
+    @app.post("/accounting-cases/{identifier}/submit")
+    def submit_case(identifier: UUID, data: accounting_cases.Submit, db: Db, actor: Actor):
+        return accounting_cases.submit(db, actor, str(identifier), data)
+
+    @app.post("/accounting-cases/{identifier}/{decision}")
+    def decide_case(identifier: UUID, decision: Literal["resolve", "reopen"],
+                    data: accounting_cases.Decision, db: Db, actor: Actor):
+        return accounting_cases.decide(db, actor, str(identifier), data, reopen=decision == "reopen")
+
+    @app.post("/workflow-runs/{identifier}/accounting-cases")
+    def capture_close_cases(identifier: UUID, db: Db, actor: Actor):
+        return accounting_cases.capture_close(db, actor, str(identifier))
 
     @app.get("/evidence")
     def evidence(db: Db, actor: Actor):

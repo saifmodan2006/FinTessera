@@ -35,7 +35,14 @@ def test_mcp_stdio_discovery_and_execution(tmp_path):
                 init = await session.initialize()
                 assert init.serverInfo.name == "FinTessera"
                 tools = (await session.list_tools()).tools
-                assert len(tools) == 27
+                assert len(tools) == 32
+                for name, arguments in (
+                    ("get_fixed_asset_report", {"through": "2026-07-31"}),
+                    ("get_inventory_valuation", {"through": "2026-07-31"}),
+                    ("list_accounting_cases", {"state": "open"}),
+                    ("get_foreign_bank_activity", {"start": "2026-07-01", "end": "2026-07-31"}),
+                ):
+                    assert not (await session.call_tool(name, arguments)).isError
                 assert {"list_posted_invoices", "list_exceptions", "get_evidence_graph"} <= {tool.name for tool in tools}
                 assert not (await session.call_tool("list_exceptions", {})).isError
                 assert all(tool.annotations.readOnlyHint for tool in tools)
