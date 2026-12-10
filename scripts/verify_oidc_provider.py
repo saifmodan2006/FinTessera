@@ -206,7 +206,9 @@ def verify(scratch):
                               "protocolMapper": "oidc-audience-mapper",
                               "config": {"included.custom.audience": MCP_RESOURCE,
                                          "access.token.claim": "true", "introspection.token.claim": "true",
-                                         "id.token.claim": "false"}}]}],
+                                         "id.token.claim": "false"}},
+                              {"name": "MCP company subject", "protocol": "openid-connect", "protocolMapper": "oidc-sub-mapper",
+                               "config": {"access.token.claim": "true", "introspection.token.claim": "true"}}]}],
         "users": [{"id": subject, "username": name, "enabled": True, "firstName": "Synthetic", "lastName": "Fixture",
                    "email": name + "@example.test", "emailVerified": True,
                    "credentials": [{"type": "password", "value": password, "temporary": False}]}
