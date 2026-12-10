@@ -7,7 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from golden import READER, ROOT, request, wait_ready
+from golden import PREP, READER, ROOT, request, wait_ready
 
 ORIGIN = "http://127.0.0.1:18502"
 IMAGE = os.environ.get("N8N_IMAGE", "n8nio/n8n:2.50.7")
@@ -38,6 +38,15 @@ def execute(pack: Path, scratch: Path):
     subprocess.run([*base, IMAGE, "import:credentials", "--input=/test/credentials.json"], check=True)
     seen = {}
     journal = request(ORIGIN, "/journals", token=READER)[0]
+    route = "/workflows/n8n-close"
+    definition = {"title": "n8n close evidence", "nodes": [
+        {"kind": "month_end_packet", "period_start": "2026-07-01", "period_end": "2026-07-31", "evidence": {}},
+        {"kind": "human_review"},
+    ]}
+    request(ORIGIN, route, token=PREP, method="PUT", status=201,
+            payload={"definition": definition, "expected_version": 0})
+    close = request(ORIGIN, route + "/1/start", token=PREP, payload=b"", status=201)
+    request(ORIGIN, f"/workflow-runs/{close['id']}/advance", token=PREP, payload={"checkpoint": 0})
     for example in sorted(EXAMPLES.glob("*.json")):
         workflow = json.loads(example.read_text())
         for node in workflow["nodes"]:
@@ -45,6 +54,8 @@ def execute(pack: Path, scratch: Path):
                 node["credentials"] = {"finTesseraApi": {"id": CREDENTIAL, "name": CREDENTIAL}}
                 if node["parameters"]["operation"] == "verify":
                     node["parameters"]["identifier"] = journal["id"]
+                elif node["parameters"]["operation"] == "close":
+                    node["parameters"]["identifier"] = close["id"]
         (fixtures / "workflow.json").write_text(json.dumps(workflow))
         subprocess.run([*base, IMAGE, "import:workflow", "--input=/test/workflow.json"], check=True)
         run = subprocess.run([*base, IMAGE, "execute", f"--id={workflow['id']}", "--rawOutput"],
@@ -65,6 +76,9 @@ def execute(pack: Path, scratch: Path):
     verified = seen["Verify posted journal"]
     assert verified["status"] == "verified" and verified["journal"] == journal
     assert verified["expected_digest"] == verified["observed_digest"]
+    packet = seen["Get dated close package"]
+    assert packet["status"] == "awaiting_review" and packet["packet"]["format"] == "fintessera.close-preparation/v2"
+    assert packet["packet"]["trial_balance"]["debits"] == trial["debits"]
     print(json.dumps({"n8n_image": IMAGE, "installed_native_package": True,
                       "trial_balance_minor": trial["debits"], "verified_operations": sorted(seen)}))
 

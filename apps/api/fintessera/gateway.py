@@ -17,6 +17,7 @@ from .procurement import PurchaseMatch, compare as compare_purchase
 from .credits import CreditBalance, balances as credit_balances
 from .statements import Statement, StatementReport, reconcile
 from .workflows import runs as workflow_runs
+from .workflows import close_package, get_run as get_workflow_run
 from .ledger import authenticate, chart, readback, report, simulate, verification
 from .models import Workspace
 from .mcp_schemas import ChartAccount, Company, PostedEntry, Simulation, TrialBalance, Verification
@@ -172,6 +173,12 @@ def tools_for(mcp, read, *, draft=None):
         """Read versioned workflow checkpoints and outputs."""
         with read() as (db, tenant):
             return workflow_runs(db, tenant)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_close_package(workflow_run_id: UUID) -> dict[str, Any]:
+        """Read a saved month-end package and check whether its evidence is current."""
+        with read() as (db, tenant):
+            return close_package(db, tenant, get_workflow_run(db, tenant, str(workflow_run_id)))
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def list_connector_capabilities() -> list[dict[str, Any]]:
