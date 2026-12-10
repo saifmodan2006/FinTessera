@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 developer preview
 
 - Dated close packages can check expected invoices, normalized statements and purchase evidence, flag possible duplicate scans, and simulate proposed adjustments.
 - Grouped bank reconciliation can include mixed-sign INR settlements, with configurable date and amount tolerances and exact-net confirmation.
+- Added independent approval for close adjustment drafts and read-only close evidence in MCP. Verified the native n8n close workflow using the release tarball.
 
 ## 0.7.0 developer preview
 

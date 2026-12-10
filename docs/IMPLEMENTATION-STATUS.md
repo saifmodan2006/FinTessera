@@ -1,9 +1,12 @@
 # Implementation status
 
-## Close preparation development
+## 0.8.0 preview scope and verification
+
+- The published 0.7.0 tag was rebuilt from its exact commit on hosted Linux. Its accounting, browser, native n8n, packaging and clean installation checks passed. [Baseline replay](https://github.com/saifmodan2006/FinTessera/actions/runs/48527976718)
 
 - Version 2 close packets compare supplied expected invoices, normalized counterparty statements and purchasing records. They flag possible duplicate scans and simulate proposed adjustments with no posting. The saved snapshot still requires an independent review and becomes outdated when the books change. Fixed asset and inventory review, collection of external statements, and exception assignment remain open. [Close evidence guide](MONTH-END-PREPARATION.md)
 - Grouped bank reconciliation supports explicitly enabled mixed-sign INR settlements, with posted fees or refunds and selectable date and amount tolerances. Confirmation still requires exact nonzero net totals and acquires the existing exclusive claims. [Grouped bank reconciliation](BANK-MATCH-BATCHES.md)
+- The work still pending includes shared multi-company organizations, remote MCP OAuth (issue #12), cash flow and budgets, fixed assets, inventory, payroll, statutory rule packs, hosted document collection, industry packs, and Excel and VS Code extensions. The populated ERPNext harness remains fixture-tested pending an authorized sandbox (issue #11).
 
 ## Public 0.7.0 developer preview
 
