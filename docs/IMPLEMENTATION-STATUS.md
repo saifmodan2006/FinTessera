@@ -1,5 +1,10 @@
 # Implementation status
 
+## 0.12.0 development
+
+- Shopify order review accepts explicitly selected stock issues and SKU mappings, compares quantities at product precision, and verifies persisted journal evidence. It rejects duplicate issue assignments in one review and exposes unavailable, reversed, and mismatched evidence. Links are review-only and are not persisted or exclusively claimed across reviews. [E-commerce guide](ECOMMERCE-SETTLEMENTS.md)
+- A dedicated Google Cloud project has Drive and Picker APIs enabled. Live selected-file verification remains pending OAuth client configuration and user authorization; no live result is claimed.
+
 ## 0.11.1 stabilization preview
 
 - The `supporting-entries` close preparation scenario previously selected audit and financial reporting. It now selects financial reporting followed by report evidence, preserving the benchmark's original expected results. A synthetic container run passed all 10 scenarios.
