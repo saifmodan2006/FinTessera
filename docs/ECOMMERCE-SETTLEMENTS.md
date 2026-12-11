@@ -16,6 +16,10 @@ The payout is ₹8,750. The source has a ₹10,000 receipt, a ₹1,000 partial r
 
 Use `GET /settlements/stripe/{payout_id}` or the read-only MCP tool `get_stripe_payout` to retrieve the saved match in the authorized company. The accompanying [Stripe payout review skill](../skills/stripe-payout-review/SKILL.md) compares that record with independent journal readback.
 
+## Shopify sales invoice review
+
+Open **Invoices → Shopify order review** or use `POST /commerce/shopify/review` with JSON fields `csv_text`, `through` (the invoice cutoff), and an optional `invoices` mapping from Shopify order numbers to FinTessera invoice UUIDs. The INR order export keeps shipping, tax, discount, SKU and quantity separate. Multiline orders contribute one order total. The preview flags missing invoice links, unavailable invoices, amount differences and missing SKUs. It searches only active posted sales invoices in the authorized company. Only the order and accounting fields appear in the report. [Shopify order export columns](https://help.shopify.com/en/manual/fulfillment/managing-orders/exporting-orders#order-export-csv-structure)
+
 ## Current limits
 
-This workflow uses the documented Stripe itemized format and synthetic verification. It supports charges, refunds, disputes, dispute reversals and separately assigned fees within the existing three-journal match limit. The report presence check flags missing order references. Provider order ingestion, invoice and inventory matching, standalone fee categories, withholding, Stripe Connect, multi-currency payouts and native formats from other providers remain open. Independent professional review of the posting treatments remains open.
+The Stripe workflow uses the documented itemized format and synthetic verification. It supports charges, refunds, disputes, dispute reversals and separately assigned fees within the existing three-journal match limit. The report flags missing order references. The Shopify review compares explicitly linked invoices. Persisting the order import and linking Stripe transactions and inventory issues to Shopify orders remain open. Standalone fee categories, withholding, Stripe Connect, multi-currency payouts and native formats from other providers remain open. Independent professional review of the posting treatments remains open.

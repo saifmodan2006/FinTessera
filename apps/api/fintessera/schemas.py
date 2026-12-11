@@ -83,3 +83,9 @@ def to_minor(value: str):
     if not 0 < amount <= LIMIT:
         raise ValueError("Amount is outside the supported range")
     return -amount if negative else amount
+
+
+def to_minor_or_zero(value: str):
+    if value in {"0", "0.0", "0.00"}:
+        return 0
+    return to_minor(value)

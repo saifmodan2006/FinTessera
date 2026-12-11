@@ -14,6 +14,7 @@ import { ExceptionInbox } from "./exception-inbox";
 import { AccountingCases } from "./accounting-cases";
 import { ForeignBank } from "./foreign-bank";
 import { StripePayout } from "./stripe-payout";
+import { ShopifyReview } from "./shopify-review";
 import { WorkflowBuilder } from "./workflow-builder";
 import { Invoices } from "./invoices";
 import { GstComparison } from "./gst-ui";
@@ -289,7 +290,8 @@ function Books({ token, identity, companyPicker, switching, canManage, onExit, a
             </div>
             {view === "Overview" && <Dashboard api={api} version={version} />}
             {view === "Foreign invoices" && <ForeignInvoices api={api} identity={identity} review={review} />}
-            {view === "Invoices" && <Invoices api={api} identity={identity} version={version} review={review} />}
+            {view === "Invoices" && <>{!identity.portfolio_view && <ShopifyReview api={api} />}
+              <Invoices api={api} identity={identity} version={version} review={review} /></>}
             {view === "Documents" && <Documents api={api} identity={identity} version={version} refresh={refresh} review={review} />}
             {view === "Bank reconciliation" && <>{!identity.portfolio_view &&
               <StripePayout api={api} identity={identity} refresh={refresh} />}<Reconciliation api={api} identity={identity} version={version} refresh={refresh} /></>}

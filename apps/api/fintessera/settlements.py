@@ -15,7 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from . import bank_reconciliation, ledger
 from .models import Base
-from .schemas import Input, to_minor
+from .schemas import Input, to_minor_or_zero
 
 ID = re.compile(r"[A-Za-z0-9_]{1,80}")
 StripePayoutID = Annotated[str, Field(pattern=r"^po_[A-Za-z0-9_]{1,77}$")]
@@ -49,12 +49,6 @@ class StripeMatch(StripeReport):
     transactions: Annotated[dict[str, JournalEvidence], Field(min_length=1, max_length=500)]
 
 
-def minor_or_zero(value):
-    if value in {"0", "0.0", "0.00"}:
-        return 0
-    return to_minor(value)
-
-
 def parse_stripe(raw):
     reader = csv.DictReader(StringIO(raw.removeprefix("\ufeff"), newline=""), strict=True)
     rows, transaction_ids = [], set()
@@ -80,10 +74,10 @@ def parse_stripe(raw):
             direction = SIGNED_CATEGORIES.get(category)
             if direction is None:
                 raise ValueError("The report contains an unsupported Stripe reporting category")
-            gross, fee, net = (minor_or_zero(row[key]) for key in ("gross", "fee", "net"))
+            gross, fee, net = (to_minor_or_zero(row[key]) for key in ("gross", "fee", "net"))
             if direction * gross <= 0 or gross - fee != net:
                 raise ValueError("Stripe transaction gross, fee and net do not agree")
-            if minor_or_zero(row.get("withheld_tax") or "0"):
+            if to_minor_or_zero(row.get("withheld_tax") or "0"):
                 raise ValueError("Review withholding separately before reconciling this payout")
             order = row.get("order_id", "")
             if order and not ID.fullmatch(order):

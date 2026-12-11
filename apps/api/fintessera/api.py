@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
-    fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, settlements, statements, subledger, workbook_reports, workflows,
+    fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, settlements, shopify_orders, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -497,6 +497,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.post("/settlements/stripe/review")
     def review_stripe_payout(data: settlements.StripeReport, db: Db, actor: Actor):
         return settlements.review(db, actor.tenant, data)
+
+    @app.post("/commerce/shopify/review")
+    def review_shopify_orders(data: shopify_orders.OrderExport, db: Db, actor: Actor):
+        return shopify_orders.review(db, actor.tenant, data)
 
     @app.get("/settlements/stripe/{payout_id}")
     def read_stripe_payout(payout_id: settlements.StripePayoutID, db: Db, actor: Actor):

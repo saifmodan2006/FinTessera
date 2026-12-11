@@ -24,11 +24,35 @@ test("reviews Stripe payout transactions on desktop, tablet and mobile", async (
   await expect(panel.getByRole("button", {name:"Confirm payout match"})).toHaveCount(0);
   for (const width of [1440, 820, 390]) {
     await page.setViewportSize({width, height:900});
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const overflow = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      elements: Array.from(document.querySelectorAll("main *"))
+        .filter(node => node.getBoundingClientRect().right > innerWidth)
+        .slice(0, 12).map(node => node.tagName + "." + node.className),
+    }));
+    expect(overflow.width, overflow.elements.join(", ")).toBeLessThanOrEqual(width);
     const audit = await new AxeBuilder({page}).include("#main-content").analyze();
     expect(audit.violations).toEqual([]);
     await panel.screenshot({path:testInfo.outputPath(`stripe-payout-${width}.png`)});
   }
+});
+
+test("reviews Shopify order totals without counting continuation rows twice", async ({page}, testInfo) => {
+  await demo(page);
+  await page.getByRole("link", {name:"Invoices", exact:true}).click();
+  await page.getByText("Shopify order review", {exact:true}).click();
+  await page.getByLabel("Shopify orders CSV").fill([
+    "Name,Currency,Financial Status,Subtotal,Shipping,Taxes,Total,Discount Amount,Lineitem quantity,Lineitem SKU",
+    "#1001,INR,paid,900,50,50,1000,100,1,SKU-01",
+    "#1001,,,,,,,,2,SKU-02",
+  ].join("\n"));
+  await page.getByRole("button", {name:"Review orders", exact:true}).click();
+  await expect(page.getByText("1 order · ₹1,000.00", {exact:true})).toBeVisible();
+  await page.getByText("#1001 · ₹1,000.00 · missing invoice", {exact:true}).click();
+  await expect(page.getByText("2 × SKU-02", {exact:true})).toBeVisible();
+  await page.setViewportSize({width:390, height:844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({path:testInfo.outputPath("shopify-order-mobile.png"), fullPage:true});
 });
 
 test("opens new accounting modules with visible company evidence", async ({page}, testInfo) => {

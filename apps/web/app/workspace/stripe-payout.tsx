@@ -63,10 +63,10 @@ export function StripePayout({ api, identity, refresh }: { api: Api; identity: W
       .map(journal => <option key={journal.id} value={journal.id}>{journal.label}</option>);
   }
 
-  return <section className="panel" aria-labelledby="stripe-payout-heading">
+  return <section className="panel commerce-review" aria-labelledby="stripe-payout-heading">
     <div className="panel-heading"><h2 id="stripe-payout-heading">Stripe payout</h2></div>
-    <form className="actions" onSubmit={event => void submit(event, false)}>
-      <label>Itemized Stripe CSV<textarea required rows={4} maxLength={100000} disabled={busy} value={csv}
+    <form className="candidate assistant-form actions" onSubmit={event => void submit(event, false)}>
+      <label className="csv-field">Itemized Stripe CSV<textarea required rows={4} maxLength={100000} disabled={busy} value={csv}
         onChange={event => { setCsv(event.target.value); setPayout(undefined); setChoices(undefined); setError(""); }} /></label>
       <button className="button" disabled={busy}>{busy && !payout ? "Reviewing…" : "Review payout"}</button>
     </form>
