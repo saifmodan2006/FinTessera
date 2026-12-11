@@ -13,6 +13,7 @@ import { ForeignInvoices } from "./foreign-invoices";
 import { ExceptionInbox } from "./exception-inbox";
 import { AccountingCases } from "./accounting-cases";
 import { ForeignBank } from "./foreign-bank";
+import { DriveCollection } from "./drive-collection";
 import { StripePayout } from "./stripe-payout";
 import { ShopifyReview } from "./shopify-review";
 import { WorkflowBuilder } from "./workflow-builder";
@@ -292,7 +293,8 @@ function Books({ token, identity, companyPicker, switching, canManage, onExit, a
             {view === "Foreign invoices" && <ForeignInvoices api={api} identity={identity} review={review} />}
             {view === "Invoices" && <>{!identity.portfolio_view && <ShopifyReview api={api} />}
               <Invoices api={api} identity={identity} version={version} review={review} /></>}
-            {view === "Documents" && <Documents api={api} identity={identity} version={version} refresh={refresh} review={review} />}
+            {view === "Documents" && <>{identity.role === "preparer" && !identity.portfolio_view && <DriveCollection api={api} onImport={refresh} />}
+              <Documents api={api} identity={identity} version={version} refresh={refresh} review={review} /></>}
             {view === "Bank reconciliation" && <>{!identity.portfolio_view &&
               <StripePayout api={api} identity={identity} refresh={refresh} />}<Reconciliation api={api} identity={identity} version={version} refresh={refresh} /></>}
             {view === "Foreign bank" && <ForeignBank api={api} identity={identity} />}

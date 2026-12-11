@@ -38,6 +38,9 @@ services:
       dockerfile: infra/api.Dockerfile
     environment:
       FINTESSERA_DEMO: "1"
+      FINTESSERA_DRIVE_CLIENT_ID: ${FINTESSERA_DRIVE_CLIENT_ID:-}
+      FINTESSERA_DRIVE_PICKER_KEY: ${FINTESSERA_DRIVE_PICKER_KEY:-}
+      FINTESSERA_DRIVE_PROJECT_NUMBER: ${FINTESSERA_DRIVE_PROJECT_NUMBER:-}
       FINTESSERA_DATABASE_URL: postgresql+psycopg://fintessera:local-demo-only@db:5432/fintessera
       FINTESSERA_PARSER_SOCKET: /parser/worker.sock
       FINTESSERA_REQUIRE_ISOLATED_PARSER: "1"

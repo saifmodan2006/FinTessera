@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import (
-    access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
+    access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, drive_collection, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
     fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, settlements, shopify_orders, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
@@ -421,6 +421,19 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
         except ValidationError as exc:
             raise ledger.LedgerError("Provide unique invoice references and exact INR paise in the statement workbook") from exc
         return statements.reconcile(db, actor.tenant, statement)
+
+    @app.get("/documents/drive/picker")
+    def drive_picker(actor: Actor):
+        ledger.require(actor, "preparer")
+        return drive_collection.picker_config()
+
+    @app.get("/documents/drive/imports")
+    def drive_imports(db: Db, actor: Actor):
+        return drive_collection.history(db, actor.tenant)
+
+    @app.post("/documents/drive/imports", status_code=201)
+    def import_drive_document(data: drive_collection.PickedFile, db: Db, actor: Actor):
+        return drive_collection.collect(db, actor, data)
 
     @app.post("/documents/invoice-workbook", status_code=201)
     def upload_invoice_workbook(data: Annotated[tuple, Depends(document_body)], db: Db, actor: Actor):
