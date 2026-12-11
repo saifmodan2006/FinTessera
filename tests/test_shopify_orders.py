@@ -44,3 +44,35 @@ def test_shopify_rejects_duplicate_order_headers_and_detached_items(client):
     for rows in ([fields, first, first], [fields, extra, second]):
         result = client.post(REVIEW, headers=READ, json={"csv_text": "\n".join(rows), "through": "2026-07-31"})
         assert result.status_code == 422, result.text
+
+
+def test_shopify_matches_posted_stock_issues_and_detects_reversal(client):
+    setup = {"sku": "lamp", "name": "Synthetic lamp", "unit": "each", "quantity_digits": 0,
+             "control": "1330", "cogs": "5230", "variance": "5231"}
+    assert client.post("/inventory/products", headers=PREP, json=setup).status_code == 201
+    assert client.post("/inventory/warehouses", headers=PREP, json={"code": "shop", "name": "Shop"}).status_code == 201
+    route = "/inventory/products/lamp/drafts"
+    for action, quantity, reference, extra in (
+        ("opening", 10, "shop-open", {"amount_minor": 100000, "offset_account": "3000"}),
+        ("issue", 1, "shop-issue", {}),
+    ):
+        run, journal = post(client, client.post(route, headers=PREP, json={
+            "action": action, "quantity_units": quantity, "reference": reference,
+            "warehouse": "shop", "booked": "2026-07-02", **extra,
+        }))
+    report = REPORT.replace("SKU-01", "LAMP").replace("#1001,,,,,,,,2,SKU-02,\n", "")
+    payload = {"csv_text": report, "through": "2026-07-31", "sku_mapping": {"LAMP": "lamp"},
+               "stock_issues": {"#1001": [journal["id"]]}}
+    result = client.post(REVIEW, headers=READ, json=payload)
+    assert result.status_code == 200, result.text
+    match = result.json()["orders"][0]["inventory"]
+    assert match["status"] == "matched" and match["cogs_minor"] == 10000
+    assert match["issues"][0]["journal_id"] == journal["id"]
+    assert client.post(REVIEW, headers=OTHER, json=payload).json()["orders"][0]["inventory"]["status"] == "unavailable"
+    duplicate = {**payload, "stock_issues": {"#1001": [journal["id"]], "#1002": [journal["id"]]}}
+    assert client.post(REVIEW, headers=READ, json=duplicate).status_code == 422
+    mismatch = {**payload, "csv_text": report.replace("1,LAMP", "2,LAMP")}
+    assert client.post(REVIEW, headers=READ, json=mismatch).json()["orders"][0]["inventory"]["status"] == "quantity_difference"
+    reversal = client.post(f"/journals/{journal['id']}/reverse", headers=PREP, json={"booked": "2026-07-03"})
+    post(client, reversal)
+    assert client.post(REVIEW, headers=READ, json=payload).json()["orders"][0]["inventory"]["status"] == "unavailable"
