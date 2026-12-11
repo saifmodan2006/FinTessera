@@ -1,6 +1,7 @@
 name: Native n8n node
 on:
   push:
+    branches: [main]
     paths: [extensions/n8n/**, scripts/verify_n8n.py, apps/api/**, .github/workflows/n8n-node.yml]
   pull_request:
     paths: [extensions/n8n/**, scripts/verify_n8n.py, apps/api/**, .github/workflows/n8n-node.yml]

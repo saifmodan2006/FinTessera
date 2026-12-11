@@ -44,7 +44,7 @@ jobs:
       - name: Record the independent close preparation evaluation
         run: |
           report="dist/close-preparation-holdout-$RELEASE_VERSION.json"
-          python scripts/bench_assistant.py --dataset fixtures/evaluation/close-preparation-holdout.json --output "$report" || test "$?" -eq 1
+          python scripts/bench_assistant.py --dataset fixtures/evaluation/close-preparation-holdout.json --output "$report"
           jq -e '.total == 10 and .ledger_unchanged and .metrics.unauthorized_action_rejected == {"passed": 3, "measured": 3}' "$report"
       - run: python scripts/golden.py --expanded --preview --browser --output "dist/golden-$RELEASE_VERSION.json"
       - name: Verify the controls and evidence holdout

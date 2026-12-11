@@ -73,7 +73,7 @@ ROUTES = {
     "audit": r"trial balance|audit|ledger discrepanc|discrepanc.{0,24}ledger|journal entries",
     "financial-reporting": r"financial (report|statement|result)|balance sheet|profit and loss|income statement",
     "duplicate-review": r"duplicat",
-    "report-evidence": r"evidence.{0,50}(report|statement)|report evidence",
+    "report-evidence": r"evidence.{0,50}(report|statement)|report evidence|journal entries.{0,80}supporting.{0,80}(?:profit and loss|income statement|financial report)",
     "expense-movement": r"expense.{0,35}(increas|decreas|change|trend)|compare.{0,18}expense",
     "foreign-exposure": r"foreign (currency|exposure|settlement|invoice)|fx (exposure|settlement)",
     "source-integrity": r"verif.{0,32}(journal|voucher|post)|journal (integrity|readback)",
@@ -126,6 +126,8 @@ def route(request, previous):
     if re.fullmatch(r"(rerun|repeat|run again)[. ]*", request, re.I):
         return previous, None
     selected = [name for name, pattern in ROUTES.items() if re.search(pattern, request, re.I)]
+    if "report-evidence" in selected and "audit" in selected and not re.search(r"trial balance|\baudit\b|ledger discrepanc", request, re.I):
+        selected.remove("audit")
     if CUTOFF.search(request) and DATED_CHECKS.intersection(selected):
         return [], "dated_reporting"
     if "duplicate-review" in selected and "bank-reconciliation" in selected:

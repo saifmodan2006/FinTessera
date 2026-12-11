@@ -1,5 +1,7 @@
 # FinTessera
 
+[![FinTessera checks](https://github.com/saifmodan2006/FinTessera/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/saifmodan2006/FinTessera/actions/workflows/ci.yml)
+
 ![FinTessera wordmark](branding/wordmark.svg)
 
 **Intelligent Automation. Trusted Accounting.**
