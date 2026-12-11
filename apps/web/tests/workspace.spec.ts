@@ -9,6 +9,52 @@ async function demo(page: Page) {
   await expect(page.getByText("Operating bank", { exact: true })).toBeVisible();
 }
 
+test("reviews Stripe payout transactions on desktop, tablet and mobile", async ({page}, testInfo) => {
+  await demo(page);
+  await page.getByRole("link", {name:"Bank reconciliation", exact:true}).click();
+  const panel = page.getByRole("region", {name:"Stripe payout", exact:true});
+  await panel.getByLabel("Itemized Stripe CSV").fill([
+    "automatic_payout_id,balance_transaction_id,currency,reporting_category,gross,fee,net,order_id",
+    "po_browser,txn_receipt,inr,charge,10000,250,9750,order_example",
+    "po_browser,txn_refund,inr,refund,-1000,0,-1000,",
+  ].join("\n"));
+  await panel.getByRole("button", {name:"Review payout", exact:true}).click();
+  await expect(panel.getByRole("status")).toHaveText(/po_browser.*₹8,750.00.*pending/);
+  await expect(panel.getByRole("row", {name:/txn_refund.*Missing/})).toBeVisible();
+  await expect(panel.getByRole("button", {name:"Confirm payout match"})).toHaveCount(0);
+  for (const width of [1440, 820, 390]) {
+    await page.setViewportSize({width, height:900});
+    const overflow = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      elements: Array.from(document.querySelectorAll("main *"))
+        .filter(node => node.getBoundingClientRect().right > innerWidth)
+        .slice(0, 12).map(node => node.tagName + "." + node.className),
+    }));
+    expect(overflow.width, overflow.elements.join(", ")).toBeLessThanOrEqual(width);
+    const audit = await new AxeBuilder({page}).include("#main-content").analyze();
+    expect(audit.violations).toEqual([]);
+    await panel.screenshot({path:testInfo.outputPath(`stripe-payout-${width}.png`)});
+  }
+});
+
+test("reviews Shopify order totals without counting continuation rows twice", async ({page}, testInfo) => {
+  await demo(page);
+  await page.getByRole("link", {name:"Invoices", exact:true}).click();
+  await page.getByText("Shopify order review", {exact:true}).click();
+  await page.getByLabel("Shopify orders CSV").fill([
+    "Name,Currency,Financial Status,Subtotal,Shipping,Taxes,Total,Discount Amount,Lineitem quantity,Lineitem SKU",
+    "#1001,INR,paid,900,50,50,1000,100,1,SKU-01",
+    "#1001,,,,,,,,2,SKU-02",
+  ].join("\n"));
+  await page.getByRole("button", {name:"Review orders", exact:true}).click();
+  await expect(page.getByText("1 order · ₹1,000.00", {exact:true})).toBeVisible();
+  await page.getByText("#1001 · ₹1,000.00 · missing invoice", {exact:true}).click();
+  await expect(page.getByText("2 × SKU-02", {exact:true})).toBeVisible();
+  await page.setViewportSize({width:390, height:844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({path:testInfo.outputPath("shopify-order-mobile.png"), fullPage:true});
+});
+
 test("opens new accounting modules with visible company evidence", async ({page}, testInfo) => {
   await demo(page);
   const preparer = { Authorization: "Bearer paper-and-ink" };

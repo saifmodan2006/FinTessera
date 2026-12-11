@@ -1,5 +1,10 @@
 # Implementation status
 
+## E-commerce settlement development
+
+- Stripe INR itemized payout review retains report provenance and separately compares every assigned cash-journal total with persisted, independently approved accounting evidence. The existing bank match claims prevent reuse of bank rows and journals. Company-scoped Stripe source claims also reject reuse of the same payout or balance transaction IDs. A released match can be corrected and the identical source report matched again.
+- The synthetic case specifies ₹10,000 in receipts, a ₹1,000 partial refund and a ₹250 fee, for a ₹8,750 payout. Pending review, missing order references, chargebacks, wrong journal assignments, payout differences and company isolation are covered by synthetic tests. Live gateway verification and automated order, inventory, and invoice matching remain open. [Settlement workflow](ECOMMERCE-SETTLEMENTS.md)
+
 ## 0.10.0 developer preview
 
 - GitHub published v0.10.0 from `beb82ad258c7f4032ed25f56f4b863ce0c00d318`. All 16 manifest entries and the manifest itself matched anonymous downloads. The downloaded SDK installed in a new project and exposed the fixed asset API. Clean Python and SDK installation checks passed on Linux, macOS, and Windows. [Public release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.10.0) · [Cross-platform installations](https://github.com/saifmodan2006/FinTessera/actions/runs/48614062872)
