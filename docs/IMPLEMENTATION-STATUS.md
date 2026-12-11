@@ -2,8 +2,8 @@
 
 ## 0.12.0 development
 
-- Shopify order review accepts explicitly selected stock issues and SKU mappings, compares quantities at product precision, and verifies persisted journal evidence. It rejects duplicate issue assignments in one review and exposes unavailable, reversed, and mismatched evidence. Links are review-only and are not persisted or exclusively claimed across reviews. [E-commerce guide](ECOMMERCE-SETTLEMENTS.md)
-- A dedicated Google Cloud project has Drive and Picker APIs enabled. Live selected-file verification remains pending OAuth client configuration and user authorization; no live result is claimed.
+- Shopify order review accepts explicitly selected stock issues and SKU mappings, compares quantities at product precision, and verifies persisted journal evidence. It rejects duplicate issue assignments in one review and exposes unavailable, reversed, and mismatched evidence. Links are review-only and are not persisted or exclusively claimed across reviews. [E-commerce guide](ECOMMERCE-SETTLEMENTS.md) · [Pull request checks](https://github.com/saifmodan2006/FinTessera/actions/runs/48761157339)
+- A dedicated test-mode Google Cloud project has Drive and Picker APIs enabled, an origin-restricted OAuth client and a Picker-only browser key. OAuth reached the live Picker, but Google returned an invalid developer key error; selected-file import remains unverified. No real financial document was imported.
 
 ## 0.11.1 stabilization preview
 
