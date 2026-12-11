@@ -5,15 +5,20 @@ import type {
 
 const OPERATIONS = [
   { name: "Compare Statement", value: "statement", action: "Compare a statement" },
+  { name: "Get Accounting Cases", value: "cases", action: "Get the company accounting cases" },
+  { name: "Get Asset Schedule", value: "assetSchedule", action: "Get an asset depreciation schedule" },
   { name: "Get Bank Proposals", value: "bank", action: "Get bank reconciliation proposals" },
   { name: "Get Budget Variance", value: "budget", action: "Get budget variance against posted actuals" },
   { name: "Get Cash Flow", value: "cashFlow", action: "Get the direct method cash flow statement" },
   { name: "Get Close Package", value: "close", action: "Get a prepared month-end package" },
   { name: "Get Exceptions", value: "exceptions", action: "Get unresolved exceptions" },
   { name: "Get Financial Report", value: "report", action: "Get the financial report" },
+  { name: "Get Fixed Asset Report", value: "assets", action: "Get the dated fixed asset register" },
+  { name: "Get Inventory Valuation", value: "inventory", action: "Get the dated inventory valuation" },
   { name: "Get Invoice Review", value: "invoice", action: "Get extracted invoice validation evidence" },
   { name: "Get Payable Aging", value: "payable", action: "Get payable aging" },
   { name: "Get Receivable Aging", value: "receivable", action: "Get receivable aging" },
+  { name: "Get Stripe Payout", value: "stripePayout", action: "Get recorded Stripe settlement evidence" },
   { name: "Upload Document for Review", value: "intake", action: "Upload a financial document for review" },
   { name: "Verify Posted Journal", value: "verify", action: "Verify accounting evidence" },
 ];
@@ -64,6 +69,19 @@ async function requestOptions(context: IExecuteFunctions, index: number, operati
     }
     case "exceptions":
       return { url: "/exceptions" };
+    case "assets":
+      return { url: "/assets", qs: { through: dateString(read("through")) } };
+    case "assetSchedule":
+      return { url: `/assets/${uuid(read("identifier"))}/schedule`, qs: { through: dateString(read("through")) } };
+    case "inventory":
+      return { url: "/inventory", qs: { through: dateString(read("through")) } };
+    case "cases":
+      return { url: "/accounting-cases" };
+    case "stripePayout": {
+      const payout = read("payoutId");
+      if (!/^po_[A-Za-z0-9_]{1,77}$/.test(payout)) throw new Error("Enter a valid Stripe payout identifier.");
+      return { url: `/settlements/stripe/${payout}` };
+    }
     case "bank":
       return { url: "/bank/reconciliation-proposals", qs: { reference: read("reference"), tolerance_minor: 0 } };
     case "verify":
@@ -129,7 +147,7 @@ export class FinTessera implements INodeType {
       { displayName: "Operation", name: "operation", type: "options", noDataExpression: true,
         options: OPERATIONS, default: "report" },
       { displayName: "Through Date", name: "through", type: "string", default: "", placeholder: "YYYY-MM-DD",
-        displayOptions: { show: { operation: ["report"] } } },
+        displayOptions: { show: { operation: ["report", "assets", "assetSchedule", "inventory"] } } },
       { displayName: "Period Start", name: "periodStart", type: "string", default: "", required: true, placeholder: "YYYY-MM-DD",
         displayOptions: { show: { operation: ["cashFlow"] } } },
       { displayName: "Period End", name: "periodEnd", type: "string", default: "", required: true, placeholder: "YYYY-MM-DD",
@@ -148,7 +166,9 @@ export class FinTessera implements INodeType {
       { displayName: "Bank Reference", name: "reference", type: "string", default: "", required: true,
         displayOptions: { show: { operation: ["bank"] } } },
       { displayName: "Record ID", name: "identifier", type: "string", default: "", required: true,
-        displayOptions: { show: { operation: ["verify", "invoice", "close"] } } },
+        displayOptions: { show: { operation: ["verify", "invoice", "close", "assetSchedule"] } } },
+      { displayName: "Stripe Payout ID", name: "payoutId", type: "string", default: "", required: true,
+        displayOptions: { show: { operation: ["stripePayout"] } } },
       { displayName: "Counterparty", name: "party", type: "string", default: "", required: true,
         displayOptions: { show: { operation: ["statement"] } } },
       { displayName: "Direction", name: "direction", type: "options", default: "purchase",
