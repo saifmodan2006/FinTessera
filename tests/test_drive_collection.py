@@ -17,7 +17,7 @@ def provider(monkeypatch):
              "authorized": True, "audience": "fixture-client"}
     monkeypatch.setenv("FINTESSERA_DRIVE_CLIENT_ID", "fixture-client")
     monkeypatch.setattr(intake, "extract_local", lambda raw, media: [
-        {"page": 1, "method": "text", "text": "Invoice number: SYN-1\nInvoice total: 25.00"},
+        {"page": 1, "method": "text", "lines": ["Invoice number: SYN-1", "Invoice total: 25.00"]},
     ])
 
     def handler(request):
