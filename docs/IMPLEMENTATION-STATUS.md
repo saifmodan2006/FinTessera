@@ -1,10 +1,11 @@
 # Implementation status
 
-## 0.11.1 stabilization in progress
+## 0.11.1 stabilization candidate
 
 - The `supporting-entries` close preparation scenario previously selected audit and financial reporting. It now selects financial reporting followed by report evidence, preserving the benchmark's original expected results. A synthetic container run passed all 10 scenarios.
-- Recent historical failures included Stripe bank-reference overflow, an unsupported inventory funding account in the retail fixture, and an incorrect Google Drive parser fixture. Their fixes are present in the v0.11.0 baseline. Hosted stabilization verification is in progress.
+- Recent historical failures included Stripe bank-reference overflow, an unsupported inventory funding account in the retail fixture, and an incorrect Google Drive parser fixture. Their fixes are present in the v0.11.0 baseline.
 - Local `python -m pytest` could not collect tests with the default Python 3.15 installation because project dependencies are unavailable. The hosted Python 3.12 check provides the full test environment.
+- Candidate commit `4c8789a02e33cc463a5f75dce8b67d5243c5521d` passed 150 Python tests, 15 browser scenarios, 70 ledger checks, all 10 close holdout scenarios, PostgreSQL upgrade and restore, packaging, cross-platform installation and native n8n. The release asset manifest verified 18 checksums. Live OIDC and MCP interoperability also passed. The remaining test warning comes from Starlette's HTTP test client. [Release candidate](https://github.com/saifmodan2006/FinTessera/actions/runs/48745575619) · [Cross-platform and n8n checks](https://github.com/saifmodan2006/FinTessera/pull/60/checks) · [Identity interoperability](https://github.com/saifmodan2006/FinTessera/actions/runs/48745581199)
 
 ## 0.11.0 developer preview
 
