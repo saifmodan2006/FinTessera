@@ -1,0 +1,30 @@
+{
+  "format": "fintessera.workflow/v1",
+  "definition": {
+    "title": "Accounting firm client close",
+    "nodes": [
+      {
+        "kind": "month_end_packet",
+        "period_start": "2026-07-01",
+        "period_end": "2026-07-31",
+        "evidence": {
+          "expected_invoices": [
+            {
+              "direction": "purchase",
+              "party": "Synthetic bookkeeping vendor",
+              "number": "FIRM-REQUEST-01",
+              "booked": "2026-07-20"
+            }
+          ],
+          "statements": [],
+          "purchases": [],
+          "adjustments": []
+        }
+      },
+      {
+        "kind": "human_review"
+      }
+    ]
+  },
+  "sha256": "10fd882eecafd6d42bbe2a9977aec3c0782207e13b88da61fec898978ed1d001"
+}

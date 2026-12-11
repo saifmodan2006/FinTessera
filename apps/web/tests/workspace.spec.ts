@@ -9,6 +9,15 @@ async function demo(page: Page) {
   await expect(page.getByText("Operating bank", { exact: true })).toBeVisible();
 }
 
+test("keeps Drive collection optional and shows setup status", async ({page}) => {
+  await demo(page);
+  await page.getByRole("link", {name:"Documents", exact:true}).click();
+  await page.getByText("Collect from Google Drive", {exact:true}).click();
+  await expect(page.getByText("No Google Drive files collected.", {exact:true})).toBeVisible();
+  await page.getByRole("button", {name:"Load Google Drive Picker"}).click();
+  await expect(page.getByRole("alert").filter({hasText:"configure Google Drive Picker"})).toBeVisible();
+});
+
 test("reviews Stripe payout transactions on desktop, tablet and mobile", async ({page}, testInfo) => {
   await demo(page);
   await page.getByRole("link", {name:"Bank reconciliation", exact:true}).click();
@@ -108,6 +117,7 @@ test("managed company switching applies the selected ledger scope", async ({ pag
   await page.getByLabel("Username").fill(fixture.username);
   await page.getByLabel("Password", { exact: true }).fill(fixture.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Portfolio tasks" })).toBeVisible();
   const picker = page.getByLabel("Company", { exact: true });
   await expect(picker).toHaveValue(fixture.workspace);
   await picker.selectOption(fixture.client_company);

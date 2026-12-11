@@ -31,3 +31,5 @@ The 0.8.0 preview adds `get_close_package` with a workflow run UUID, for 24 read
 The 0.9.0 preview adds `get_cash_flow`, `get_budget_variance` and `get_cash_forecast`, for 27 read-only tools. Operators can configure a separate OAuth-protected remote process for a compatible identity provider. The public MCP Registry entry starts a credential-free local synthetic demo. [Remote MCP setup](MCP-OAUTH.md)
 
 The 0.10.0 preview has 32 read-only tools. It adds `get_fixed_asset_report`, `get_asset_schedule`, `get_inventory_valuation`, `list_accounting_cases` and `get_foreign_bank_activity`. Company authorizations govern the evidence these tools return. [Fixed assets](FIXED-ASSETS.md) · [Inventory](INVENTORY.md) · [Case review](ACCOUNTING-CASES.md) · [Foreign bank reconciliation](FOREIGN-BANK.md)
+
+The 0.11.0 preview adds `get_stripe_payout`, bringing the default catalog to 33 read-only tools. It reads the caller's recorded Stripe match and journal evidence by payout ID. [Payout review](ECOMMERCE-SETTLEMENTS.md)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0 developer preview
+
+- Reconcile itemized Stripe INR payouts to posted bank and journal evidence, and review Shopify order exports against selected sales invoices.
+- Summarize tasks across authorized firm clients and install the accounting firm and retail close workflows as portable packs.
+- Collect explicitly selected Google Drive documents with version tracking and isolated parsing. The Google integration has synthetic HTTP contract coverage.
+- Evaluate historical Indian GST invoice serial formats with pinned government evidence and visible professional review status.
+- Add read-only Stripe evidence to MCP and five accounting evidence operations to the native n8n node.
+
 ## 0.10.0 developer preview
 
 - Add fixed asset capitalization, dated depreciation schedules, location transfers, disposal, retirement and reviewed reversals.

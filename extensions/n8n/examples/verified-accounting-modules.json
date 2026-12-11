@@ -1,0 +1,124 @@
+{
+  "id": "FinTesseraModules01",
+  "name": "FinTessera accounting module evidence",
+  "active": false,
+  "nodes": [
+    {
+      "id": "00000000-0000-0000-0000-000000000064",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000065",
+      "name": "Read fixed assets",
+      "type": "n8n-nodes-fintessera.finTessera",
+      "typeVersion": 1,
+      "position": [
+        320,
+        -320
+      ],
+      "parameters": {
+        "operation": "assets",
+        "through": "2027-03-31"
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000066",
+      "name": "Read depreciation schedule",
+      "type": "n8n-nodes-fintessera.finTessera",
+      "typeVersion": 1,
+      "position": [
+        320,
+        -160
+      ],
+      "parameters": {
+        "operation": "assetSchedule",
+        "through": "2027-03-31",
+        "identifier": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000067",
+      "name": "Read inventory valuation",
+      "type": "n8n-nodes-fintessera.finTessera",
+      "typeVersion": 1,
+      "position": [
+        320,
+        0
+      ],
+      "parameters": {
+        "operation": "inventory",
+        "through": "2026-10-03"
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000068",
+      "name": "Read accounting cases",
+      "type": "n8n-nodes-fintessera.finTessera",
+      "typeVersion": 1,
+      "position": [
+        320,
+        160
+      ],
+      "parameters": {
+        "operation": "cases"
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000069",
+      "name": "Read Stripe payout",
+      "type": "n8n-nodes-fintessera.finTessera",
+      "typeVersion": 1,
+      "position": [
+        320,
+        320
+      ],
+      "parameters": {
+        "operation": "stripePayout",
+        "payoutId": "po_golden"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read fixed assets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read depreciation schedule",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read inventory valuation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read accounting cases",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Stripe payout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

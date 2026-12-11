@@ -1,5 +1,12 @@
 # Implementation status
 
+## 0.11.0 developer preview
+
+- Stripe INR payout evidence and Shopify invoice review build on the existing approval and bank controls. The independently specified PostgreSQL case ties ₹10,000 in receipts, a ₹1,000 partial refund and a ₹250 fee to ₹8,750 in the bank. [E-commerce guide](ECOMMERCE-SETTLEMENTS.md) · [Settlement acceptance](https://github.com/saifmodan2006/FinTessera/actions/runs/48737816618)
+- The practice portfolio summarizes existing cases and close packages in authorized companies. The firm and retail packs import through the existing workflow API and stop for independent review. The synthetic retail fixture shows 15 units valued at ₹1,800 and ₹600 in cost of goods sold. Client portals, reminders and additional provider formats remain open. [Firm tasks](FIRM-PORTFOLIO-TASKS.md) · [Workflow packs](../industry-packs/README.md)
+- Selected-file Drive collection uses short-lived Google authorization, source versioning and the isolated parser. The statutory registry contains historical CBIC snapshots with pending professional review. Live Google Picker, current statutory guidance, production security review, and payroll preparation remain open. [Drive setup](DRIVE-COLLECTION.md) · [Statutory rules](STATUTORY-RULES.md) · [Accountant review packet](ACCOUNTING-REVIEW-0.11.md)
+- The fresh deterministic industry holdout passed 12 of 12 cases, rejected all three restricted requests and left the ledger unchanged. Original model planning and model cost remain unmeasured on this holdout. [Benchmarks](BENCHMARKS.md#industry-workflow-holdout)
+
 ## E-commerce settlement development
 
 - Stripe INR itemized payout review retains report provenance and separately compares every assigned cash-journal total with persisted, independently approved accounting evidence. The existing bank match claims prevent reuse of bank rows and journals. Company-scoped Stripe source claims also reject reuse of the same payout or balance transaction IDs. A released match can be corrected and the identical source report matched again.

@@ -1,0 +1,17 @@
+{
+  "format": "fintessera.workflow/v1",
+  "definition": {
+    "title": "Retail ledger and inventory close",
+    "nodes": [
+      {
+        "kind": "month_end_packet",
+        "period_start": "2026-07-01",
+        "period_end": "2026-07-31"
+      },
+      {
+        "kind": "human_review"
+      }
+    ]
+  },
+  "sha256": "d42eebf3cb084a85b312ace807f9de255730e36fdc95f0421d00431463c0a5c0"
+}

@@ -15,7 +15,7 @@ FinTessera is a local-first accounting automation preview. Turn a structured inv
 Requires Docker with Compose.
 
 ```sh
-git clone --branch v0.10.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
+git clone --branch v0.11.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
 cd FinTessera
 docker compose up -d --build --wait
 ```
@@ -31,6 +31,9 @@ The demo preparer credential is `paper-and-ink`. The read-only credential is `le
 Open [API documentation](http://127.0.0.1:8088/docs) for endpoints and request schemas. Stop containers with `docker compose down` to retain the database volume.
 
 ## What works
+
+- [Stripe payout and Shopify order review](docs/ECOMMERCE-SETTLEMENTS.md), [firm portfolio tasks](docs/FIRM-PORTFOLIO-TASKS.md) and [installable firm and retail close workflows](industry-packs/README.md).
+- [Google Drive selected-file collection](docs/DRIVE-COLLECTION.md) and [dated statutory evidence checks](docs/STATUTORY-RULES.md). The Drive integration has synthetic contract coverage. Statutory rules remain under professional review.
 
 - Exact INR double-entry posting, fiscal-period enforcement, reversals, trial balance, balance sheet totals and profit and loss.
 - Structured invoice imports with source hashes, PDF extraction review and local OCR. Bank CSV, OFX and spreadsheet review with exact cash matches, duplicates and uncategorized transactions.

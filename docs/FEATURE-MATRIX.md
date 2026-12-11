@@ -1,5 +1,15 @@
 # Feature matrix
 
+## 0.11.0 developer preview
+
+| Surface | Working in this preview | Remaining |
+| --- | --- | --- |
+| E-commerce | Itemized Stripe INR settlement reconciliation and Shopify INR order-to-invoice review | Automatic transaction-to-order and inventory linkage, live provider verification, and more gateway and marketplace formats |
+| Industry workflows | Company-scoped firm task summaries and importable firm and retail close workflows | Client reminders, daily retail ingestion and additional industry packs |
+| Cloud intake | Google Picker with short-lived selected-file OAuth and versioned provenance, verified using HTTP fixtures | Live authorized Picker verification, folder sync and additional cloud providers |
+| Statutory evidence | Two dated GST invoice serial snapshots with source pins, schemas and review status | Current law review, serial uniqueness, broader statutory rules and payroll preparation |
+| Integrations | Read-only Stripe MCP tool and native n8n asset, inventory, case and Stripe reads | Additional directories, native Excel and VS Code extensions, and authorized populated ERPNext verification |
+
 ## 0.10.0 developer preview
 
 | Surface | Working in this preview | Remaining |

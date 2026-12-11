@@ -27,6 +27,10 @@ def bundle(version, out):
         archive.add(ROOT / "skills", arcname="skills")
         archive.add(ROOT / "LICENSE", arcname="LICENSE")
         archive.add(ROOT / "THIRD_PARTY_NOTICES.md", arcname="THIRD_PARTY_NOTICES.md")
+    if (ROOT / "industry-packs").is_dir():
+        with tarfile.open(out / f"fintessera-industry-packs-{version}.tar.gz", "w:gz") as archive:
+            archive.add(ROOT / "industry-packs", arcname="industry-packs")
+            archive.add(ROOT / "LICENSE", arcname="LICENSE")
     with ZipFile(out / f"fintessera-mcp-{version}.zip", "w", ZIP_DEFLATED) as archive:
         archive.write(out / f"fintessera-{version}-py3-none-any.whl", f"fintessera-{version}-py3-none-any.whl")
         archive.write(ROOT / "requirements.lock", "requirements.lock")
@@ -76,7 +80,7 @@ def main():
         for name in (f"golden-{version}.json", f"benchmark-{version}.json",
                      f"assistant-holdout-{version}.json", f"assistant-reliability-{version}.json",
                      f"close-preparation-holdout-{version}.json",
-                         f"controls-and-evidence-holdout-{version}.json",
+                     f"controls-and-evidence-holdout-{version}.json", f"industry-holdout-{version}.json",
                      f"assistant-deterministic-{version}.json", f"assistant-ollama-{version}.json",
                      f"assistant-compatible-{version}.json", f"erpnext-sandbox-{version}.json"):
             src = ROOT / "dist" / name

@@ -13,9 +13,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import (
-    access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
+    access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, drive_collection, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
     fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, settlements, shopify_orders, statements, subledger, workbook_reports, workflows,
 )
+from . import firm_tasks
+from . import statutory
 from . import reviewed_skills
 from .connectors import capabilities
 from .db import database, migrate
@@ -62,7 +64,7 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
         yield
         engine.dispose()
 
-    app = FastAPI(title="FinTessera", version="0.10.0", lifespan=lifespan)
+    app = FastAPI(title="FinTessera", version="0.11.0", lifespan=lifespan)
     bearer = HTTPBearer(auto_error=False)
     throttle = access.LoginThrottle()
 
@@ -161,9 +163,21 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
                 **({"member_role": actor.member_role} if isinstance(actor, access.Principal) else {}),
                 **({"portfolio_view": True} if isinstance(actor, access.Principal) and actor.kind == "portfolio" else {})}
 
+    @app.get("/statutory/rules")
+    def statutory_rules(actor: Actor):
+        return [rule.describe() for rule in statutory.RULES]
+
+    @app.post("/statutory/evaluate")
+    def evaluate_statutory_rule(data: statutory.Evaluation, db: Db, actor: Actor):
+        return statutory.evaluate(db, actor, data)
+
     @app.get("/workspace/portfolio")
     def portfolio(db: Db, actor: Actor):
         return organizations.portfolio(db, actor)
+
+    @app.get("/workspace/portfolio/tasks")
+    def portfolio_tasks(as_of: PostingDate, db: Db, actor: Actor):
+        return firm_tasks.summary(db, actor, as_of)
 
     @app.get("/workspace/organization")
     def organization_directory(db: Db, actor: Actor):
@@ -421,6 +435,19 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
         except ValidationError as exc:
             raise ledger.LedgerError("Provide unique invoice references and exact INR paise in the statement workbook") from exc
         return statements.reconcile(db, actor.tenant, statement)
+
+    @app.get("/documents/drive/picker")
+    def drive_picker(actor: Actor):
+        ledger.require(actor, "preparer")
+        return drive_collection.picker_config()
+
+    @app.get("/documents/drive/imports")
+    def drive_imports(db: Db, actor: Actor):
+        return drive_collection.history(db, actor.tenant)
+
+    @app.post("/documents/drive/imports", status_code=201)
+    def import_drive_document(data: drive_collection.PickedFile, db: Db, actor: Actor):
+        return drive_collection.collect(db, actor, data)
 
     @app.post("/documents/invoice-workbook", status_code=201)
     def upload_invoice_workbook(data: Annotated[tuple, Depends(document_body)], db: Db, actor: Actor):

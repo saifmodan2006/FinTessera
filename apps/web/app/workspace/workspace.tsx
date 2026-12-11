@@ -13,6 +13,8 @@ import { ForeignInvoices } from "./foreign-invoices";
 import { ExceptionInbox } from "./exception-inbox";
 import { AccountingCases } from "./accounting-cases";
 import { ForeignBank } from "./foreign-bank";
+import { FirmTasks } from "./firm-tasks";
+import { DriveCollection } from "./drive-collection";
 import { StripePayout } from "./stripe-payout";
 import { ShopifyReview } from "./shopify-review";
 import { WorkflowBuilder } from "./workflow-builder";
@@ -111,6 +113,7 @@ export default function Workspace({ demo, oidcFailed }: { demo: boolean; oidcFai
   }
 
   if (token && identity) return <Books key={`${token}:${identity.id}`} token={token} identity={identity} switching={switching}
+    showFirmTasks={Boolean(portfolio && portfolio.companies.length > 1 && identity.id === portfolio.home)}
     canManage={portfolio?.can_manage === true && identity.id === portfolio.home}
     companyPicker={portfolio && portfolio.companies.length > 1 && <div className="company-switch">
       <label htmlFor="active-company">Company</label>
@@ -223,8 +226,8 @@ export default function Workspace({ demo, oidcFailed }: { demo: boolean; oidcFai
   </main>;
 }
 
-function Books({ token, identity, companyPicker, switching, canManage, onExit, authError }: {
-  token: string; identity: WorkspaceIdentity; companyPicker: ReactNode; switching: boolean; canManage: boolean;
+function Books({ token, identity, companyPicker, switching, canManage, showFirmTasks, onExit, authError }: {
+  token: string; identity: WorkspaceIdentity; companyPicker: ReactNode; switching: boolean; canManage: boolean; showFirmTasks: boolean;
   onExit: () => void; authError: string;
 }) {
   const [view, setView] = useState<View>("Overview");
@@ -288,11 +291,12 @@ function Books({ token, identity, companyPicker, switching, canManage, onExit, a
               <div><h1>{view}</h1><p>{descriptions[view]}</p></div>
               {view === "Overview" && !identity.portfolio_view && <a className="button primary" href="#documents" onClick={() => go("Documents")}><Upload size={17} aria-hidden /> Upload invoice</a>}
             </div>
-            {view === "Overview" && <Dashboard api={api} version={version} />}
+            {view === "Overview" && <>{showFirmTasks && <FirmTasks api={api} version={version} />}<Dashboard api={api} version={version} /></>}
             {view === "Foreign invoices" && <ForeignInvoices api={api} identity={identity} review={review} />}
             {view === "Invoices" && <>{!identity.portfolio_view && <ShopifyReview api={api} />}
               <Invoices api={api} identity={identity} version={version} review={review} /></>}
-            {view === "Documents" && <Documents api={api} identity={identity} version={version} refresh={refresh} review={review} />}
+            {view === "Documents" && <>{identity.role === "preparer" && !identity.portfolio_view && <DriveCollection api={api} onImport={refresh} />}
+              <Documents api={api} identity={identity} version={version} refresh={refresh} review={review} /></>}
             {view === "Bank reconciliation" && <>{!identity.portfolio_view &&
               <StripePayout api={api} identity={identity} refresh={refresh} />}<Reconciliation api={api} identity={identity} version={version} refresh={refresh} /></>}
             {view === "Foreign bank" && <ForeignBank api={api} identity={identity} />}
