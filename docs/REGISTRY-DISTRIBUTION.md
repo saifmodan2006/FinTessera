@@ -1,6 +1,6 @@
 # Registry distribution
 
-The GitHub prerelease provides the public v0.11.0 installation artifacts. The registry workflows accept only an existing release tag and run from the first-party `main` branch. The package workflow compares downloaded assets to the public release manifest before publishing and attempts a clean, anonymous installation in a separate job. [GitHub prerelease](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.11.0)
+The GitHub prerelease provides the public v0.11.1 installation artifacts. The registry workflows accept only an existing release tag and run from the first-party `main` branch. The package workflow compares downloaded assets to the public release manifest before publishing and attempts a clean, anonymous installation in a separate job. [GitHub prerelease](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.11.1)
 
 ## PyPI
 
@@ -17,8 +17,10 @@ Dispatch **Publish verified release container** on `main` with the public releas
 The initial manifest push was denied after successful registry login. A subsequent dispatch published 0.5.1 into the existing public package. The v0.6.0 dispatch also succeeded. A separate, unauthenticated hosted runner pulled the published amd64 image and verified the synthetic CLI, read-only stdio MCP and skill installation. [GHCR package](https://github.com/saifmodan2006/FinTessera/pkgs/container/fintessera) · [Publication and anonymous smoke](https://github.com/saifmodan2006/FinTessera/actions/runs/47688970270)
 
 ```sh
-docker pull ghcr.io/saifmodan2006/fintessera:0.11.0
+docker pull ghcr.io/saifmodan2006/fintessera:0.11.1
 ```
+
+The 0.11.1 image passed anonymous pull and runtime verification at digest `sha256:ef9436d3731d7461b553cd81cddd957fd7a2bad8dc6cc8103cd5e214341cedcf`. [0.11.1 GHCR verification](https://github.com/saifmodan2006/FinTessera/actions/runs/48754376368)
 
 The 0.11.0 image passed an anonymous pull and runtime check at digest `sha256:6cfc396b28654b35f308144c5daea828b5b18f72ebed530fa419a99679d081cb`. [0.11.0 GHCR verification](https://github.com/saifmodan2006/FinTessera/actions/runs/48741615427)
 
@@ -37,6 +39,8 @@ The v0.9.0 entry points to `ghcr.io/saifmodan2006/fintessera:0.9.0-mcp`. Its ima
 The v0.10.0 entry points to `ghcr.io/saifmodan2006/fintessera:0.10.0-mcp`. Its image digest is `sha256:25d8b7263905bd828c652446c89c0de4d4525b03aceb7d61e487b03723b81d5b`. The anonymous smoke verified all 32 readers and the exact synthetic trial balance. [Active v0.10.0 registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.saifmodan2006%2Ffintessera/versions/0.10.0) · [Registry verification](https://github.com/saifmodan2006/FinTessera/actions/runs/48616650047)
 
 The v0.11.0 entry points to `ghcr.io/saifmodan2006/fintessera:0.11.0-mcp`. Its image digest is `sha256:878bedda38ad7309733981e59b5af82f448ca277dee67829f0adda11d48b0c6d`. The anonymous smoke verified all 33 readers and the exact synthetic trial balance. [Active v0.11.0 registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.saifmodan2006%2Ffintessera/versions/0.11.0) · [Registry verification](https://github.com/saifmodan2006/FinTessera/actions/runs/48741933314)
+
+The v0.11.1 entry points to `ghcr.io/saifmodan2006/fintessera:0.11.1-mcp`. Its image digest is `sha256:72b545106f52c9b20e18b36a110b4a05dc1755065b959a4245fa989b15d7cd5f`. The anonymous smoke verified all 33 readers and the exact synthetic trial balance. [Active v0.11.1 registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.saifmodan2006%2Ffintessera/versions/0.11.1) · [Registry verification](https://github.com/saifmodan2006/FinTessera/actions/runs/48754685463)
 
 ## GitHub Marketplace
 
