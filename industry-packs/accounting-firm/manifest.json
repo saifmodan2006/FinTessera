@@ -1,0 +1,17 @@
+{
+  "format": "fintessera.industry-pack/v1",
+  "id": "accounting-firm",
+  "version": "0.1.0",
+  "requires_fintessera": "0.10.0",
+  "slug": "accounting-firm-close",
+  "workflow": "close.workflow.json",
+  "skill": "skill/SKILL.md",
+  "permissions": [
+    "ledger:read"
+  ],
+  "mcp_tools": [
+    "get_close_package",
+    "list_accounting_cases",
+    "get_trial_balance"
+  ]
+}
