@@ -16,6 +16,7 @@ from . import (
     access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
     fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, settlements, shopify_orders, statements, subledger, workbook_reports, workflows,
 )
+from . import firm_tasks
 from . import reviewed_skills
 from .connectors import capabilities
 from .db import database, migrate
@@ -164,6 +165,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.get("/workspace/portfolio")
     def portfolio(db: Db, actor: Actor):
         return organizations.portfolio(db, actor)
+
+    @app.get("/workspace/portfolio/tasks")
+    def portfolio_tasks(as_of: PostingDate, db: Db, actor: Actor):
+        return firm_tasks.summary(db, actor, as_of)
 
     @app.get("/workspace/organization")
     def organization_directory(db: Db, actor: Actor):
