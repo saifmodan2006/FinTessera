@@ -182,6 +182,8 @@ td:last-child,th:last-child { padding-right:19px; }
 .commerce-review .csv-field { flex:1 1 25rem; min-width:0; max-width:100%; }
 .commerce-review .actions > label { min-width:0; max-width:100%; }
 .commerce-review .table-scroll { max-width:100%; }
+.commerce-review .table-scroll table { min-width:38rem; }
+.commerce-review .table-scroll td:nth-last-child(-n+3) { white-space:nowrap; }
 .assistant-form .assistant-consent { display:flex; align-items:flex-start; }
 .assistant-steps { margin:0; padding:12px 32px; overflow-wrap:anywhere; }
 .assistant-steps li + li { margin-top:10px; }

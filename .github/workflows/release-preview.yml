@@ -49,6 +49,8 @@ jobs:
       - run: python scripts/golden.py --expanded --preview --browser --output "dist/golden-$RELEASE_VERSION.json"
       - name: Verify the controls and evidence holdout
         run: python scripts/bench_assistant.py --dataset fixtures/evaluation/controls-and-evidence-holdout.json --output "dist/controls-and-evidence-holdout-$RELEASE_VERSION.json"
+      - name: Verify the industry workflow holdout
+        run: python scripts/bench_assistant.py --dataset fixtures/evaluation/industry-holdout.json --output "dist/industry-holdout-$RELEASE_VERSION.json"
       - run: python scripts/release_preview.py --include-n8n
       - run: |
           version=$(node -p "require('./extensions/n8n/package.json').version")
