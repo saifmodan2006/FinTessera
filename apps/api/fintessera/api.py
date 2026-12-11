@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
-    fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
+    fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, statements, statutory, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -160,6 +160,14 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
                 "synthetic": ws.synthetic, "user": actor.name, "role": actor.role,
                 **({"member_role": actor.member_role} if isinstance(actor, access.Principal) else {}),
                 **({"portfolio_view": True} if isinstance(actor, access.Principal) and actor.kind == "portfolio" else {})}
+
+    @app.get("/statutory/rules")
+    def statutory_rules(actor: Actor):
+        return [rule.describe() for rule in statutory.RULES]
+
+    @app.post("/statutory/evaluate")
+    def evaluate_statutory_rule(data: statutory.Evaluation, db: Db, actor: Actor):
+        return statutory.evaluate(db, actor, data)
 
     @app.get("/workspace/portfolio")
     def portfolio(db: Db, actor: Actor):
