@@ -1,11 +1,14 @@
 # Implementation status
 
-## 0.11.1 stabilization candidate
+## 0.11.1 stabilization preview
 
 - The `supporting-entries` close preparation scenario previously selected audit and financial reporting. It now selects financial reporting followed by report evidence, preserving the benchmark's original expected results. A synthetic container run passed all 10 scenarios.
 - Recent historical failures included Stripe bank-reference overflow, an unsupported inventory funding account in the retail fixture, and an incorrect Google Drive parser fixture. Their fixes are present in the v0.11.0 baseline.
 - Local `python -m pytest` could not collect tests with the default Python 3.15 installation because project dependencies are unavailable. The hosted Python 3.12 check provides the full test environment.
-- Candidate commit `4c8789a02e33cc463a5f75dce8b67d5243c5521d` passed 150 Python tests, 15 browser scenarios, 70 ledger checks, all 10 close holdout scenarios, PostgreSQL upgrade and restore, packaging, cross-platform installation and native n8n. The release asset manifest verified 18 checksums. Live OIDC and MCP interoperability also passed. The remaining test warning comes from Starlette's HTTP test client. [Release candidate](https://github.com/saifmodan2006/FinTessera/actions/runs/48745575619) · [Cross-platform and n8n checks](https://github.com/saifmodan2006/FinTessera/pull/60/checks) · [Identity interoperability](https://github.com/saifmodan2006/FinTessera/actions/runs/48745581199)
+- GitHub published commit `b08d51e9509fb7bd81dcb1d26b66be13c90387c3`. Its release run passed 150 Python tests without warnings, 15 browser scenarios, 70 ledger checks, all 10 close holdout scenarios, PostgreSQL upgrade and restore, packaging, cross-platform installation and native n8n. All 19 release downloads matched the verified build. The Starlette test client now uses its supported test dependency. [Release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.11.1) · [Release verification](https://github.com/saifmodan2006/FinTessera/actions/runs/48752635723) · [Identity interoperability](https://github.com/saifmodan2006/FinTessera/actions/runs/48752635990)
+- The public image passed an anonymous pull and runtime check at digest `sha256:ef9436d3731d7461b553cd81cddd957fd7a2bad8dc6cc8103cd5e214341cedcf`. [Container verification](https://github.com/saifmodan2006/FinTessera/actions/runs/48754376368)
+- The official MCP Registry entry is active. The anonymous image test verified all 33 read-only tools and the synthetic trial balance. [Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.saifmodan2006%2Ffintessera/versions/0.11.1) · [Registry verification](https://github.com/saifmodan2006/FinTessera/actions/runs/48754685463)
+- The last 500 Actions runs contained 47 failed runs on older commits. Their failed-job logs and outcome categories are recorded in the [CI failure audit](CI-FAILURE-AUDIT.md). Failure diagnostics are retained by test, release, n8n, identity, and cross-platform install workflows.
 
 ## 0.11.0 developer preview
 
