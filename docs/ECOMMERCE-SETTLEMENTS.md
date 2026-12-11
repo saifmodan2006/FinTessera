@@ -14,6 +14,8 @@ po_example,txn_refund,inr,refund,-1000,0,-1000,
 
 The payout is ₹8,750. The source has a ₹10,000 receipt, a ₹1,000 partial refund and a ₹250 processing fee. The test independently checks each approved cash journal before confirming. A ₹1 difference in the bank amount, swapped refund and fee journals, and reused balance transaction IDs all fail. Release a match with a reason before correcting the books. An approver can rematch the identical report, and the released batch remains available for review.
 
+Use `GET /settlements/stripe/{payout_id}` or the read-only MCP tool `get_stripe_payout` to retrieve the saved match in the authorized company. The accompanying [Stripe payout review skill](../skills/stripe-payout-review/SKILL.md) compares that record with independent journal readback.
+
 ## Current limits
 
 This workflow uses the documented Stripe itemized format and synthetic verification. It supports charges, refunds, disputes, dispute reversals and separately assigned fees within the existing three-journal match limit. The report presence check flags missing order references. Provider order ingestion, invoice and inventory matching, standalone fee categories, withholding, Stripe Connect, multi-currency payouts and native formats from other providers remain open. Independent professional review of the posting treatments remains open.

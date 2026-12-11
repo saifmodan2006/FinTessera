@@ -18,6 +18,7 @@ from .models import Base
 from .schemas import Input, to_minor
 
 ID = re.compile(r"[A-Za-z0-9_]{1,80}")
+StripePayoutID = Annotated[str, Field(pattern=r"^po_[A-Za-z0-9_]{1,77}$")]
 REQUIRED = frozenset({
     "automatic_payout_id", "balance_transaction_id", "currency", "reporting_category", "gross", "fee", "net",
 })
@@ -104,13 +105,19 @@ def parse_stripe(raw):
 
 def review(db, tenant, report):
     evidence = parse_stripe(report.csv_text)
-    claim = db.get(PayoutSource, (tenant, "po:" + evidence["payout_id"]))
+    batch = payout_batch(db, tenant, evidence["payout_id"])
     evidence["status"] = "pending"
-    if claim is not None:
-        batch = bank_reconciliation.read_batch(db, tenant, claim.batch_id)
+    if batch["status"] != "unrecorded":
         same_report = batch["evidence"]["settlement"]["sha256"] == evidence["sha256"]
-        evidence.update(status=batch["status"] if same_report else "conflicting_report", batch_id=claim.batch_id)
+        evidence.update(status=batch["status"] if same_report else "conflicting_report", batch_id=batch["id"])
     return evidence
+
+
+def payout_batch(db, tenant, payout_id):
+    claim = db.get(PayoutSource, (tenant, "po:" + payout_id))
+    if claim is None:
+        return {"payout_id": payout_id, "status": "unrecorded"}
+    return bank_reconciliation.read_batch(db, tenant, claim.batch_id)
 
 
 def reconcile(db, actor, report):

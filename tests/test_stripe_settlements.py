@@ -55,6 +55,9 @@ def test_stripe_payout_reconciles_exact_bank_and_approved_journal_evidence(clien
     path = "/bank/match-batches/" + batch["id"]
     assert client.get(path, headers=OTHER).status_code == 404
     assert client.get(path, headers=READ).json() == batch
+    lookup = "/settlements/stripe/po_example"
+    assert client.get(lookup, headers=READ).json() == batch
+    assert client.get(lookup, headers=OTHER).json() == {"payout_id": "po_example", "status": "unrecorded"}
     assert client.post(path + "/release", headers=APPROVER, json={"reason": "Review the match again"}).status_code == 200
     other_payout = {**payload, "csv_text": REPORT.replace("po_example", "po_other")}
     assert client.post(RECONCILE, headers=APPROVER, json=other_payout).status_code == 409

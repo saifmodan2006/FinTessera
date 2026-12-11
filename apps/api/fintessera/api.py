@@ -498,6 +498,10 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     def review_stripe_payout(data: settlements.StripeReport, db: Db, actor: Actor):
         return settlements.review(db, actor.tenant, data)
 
+    @app.get("/settlements/stripe/{payout_id}")
+    def read_stripe_payout(payout_id: settlements.StripePayoutID, db: Db, actor: Actor):
+        return settlements.payout_batch(db, actor.tenant, payout_id)
+
     @app.post("/settlements/stripe/reconcile", status_code=201)
     def reconcile_stripe_payout(data: settlements.StripeMatch, db: Db, actor: Actor):
         return settlements.reconcile(db, actor, data)
