@@ -7,7 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from . import access, accounting_cases, agents, assistant, cash_flow, fixed_assets, foreign_bank, fx, inventory, ledger, migration_verify, planning, scheduler
+from . import access, accounting_cases, agents, assistant, cash_flow, fixed_assets, foreign_bank, fx, inventory, ledger, migration_verify, planning, scheduler, settlements
 from .db import database
 from .connectors import capabilities
 from .evidence_graph import report_sources, trace
@@ -131,6 +131,12 @@ def tools_for(mcp, read, *, draft=None):
         """Read original-currency bank amounts and verified INR conversion evidence for the company."""
         with read() as (db, tenant):
             return foreign_bank.review(db, tenant, start, end)
+
+    @mcp.tool(annotations=read_only, structured_output=True)
+    def get_stripe_payout(payout_id: settlements.StripePayoutID) -> dict[str, Any]:
+        """Read the company's recorded Stripe payout, bank match and verified journal evidence."""
+        with read() as (db, tenant):
+            return settlements.payout_batch(db, tenant, payout_id)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_budget_variance(budget: str, version: int, month: int | None = None) -> dict[str, Any]:

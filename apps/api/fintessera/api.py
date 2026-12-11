@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     access, accounting_cases, agents, assistant, bank_feed, bank_reconciliation, cash_flow, credits, evidence_graph, exceptions, fx, gst, intake, invitations, ledger, procurement,
-    fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, statements, subledger, workbook_reports, workflows,
+    fixed_assets, foreign_bank, inventory, migration_verify, oidc, organizations, planning, scheduler, settlements, shopify_orders, statements, subledger, workbook_reports, workflows,
 )
 from . import reviewed_skills
 from .connectors import capabilities
@@ -493,6 +493,22 @@ def create_app(url=None, *, demo=False, legacy_credentials=True, oidc_provider=N
     @app.post("/bank/match-batches", status_code=201)
     def confirm_bank_batch(data: bank_reconciliation.MatchSelection, db: Db, actor: Actor):
         return bank_reconciliation.confirm(db, actor, data)
+
+    @app.post("/settlements/stripe/review")
+    def review_stripe_payout(data: settlements.StripeReport, db: Db, actor: Actor):
+        return settlements.review(db, actor.tenant, data)
+
+    @app.post("/commerce/shopify/review")
+    def review_shopify_orders(data: shopify_orders.OrderExport, db: Db, actor: Actor):
+        return shopify_orders.review(db, actor.tenant, data)
+
+    @app.get("/settlements/stripe/{payout_id}")
+    def read_stripe_payout(payout_id: settlements.StripePayoutID, db: Db, actor: Actor):
+        return settlements.payout_batch(db, actor.tenant, payout_id)
+
+    @app.post("/settlements/stripe/reconcile", status_code=201)
+    def reconcile_stripe_payout(data: settlements.StripeMatch, db: Db, actor: Actor):
+        return settlements.reconcile(db, actor, data)
 
     @app.get("/bank/foreign")
     def read_foreign_bank(start: date, end: date, db: Db, actor: Actor):

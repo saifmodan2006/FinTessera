@@ -193,7 +193,7 @@ def inspect_selection(db, tenant, selection, *, foreign):
     return evidence
 
 
-def confirm(db, actor, selection, *, foreign=False):
+def confirm(db, actor, selection, *, foreign=False, attach_evidence=None):
     ledger.require(actor, "approver")
     revision = ledger.lock_workspace(db, actor.tenant)
     evidence = inspect_selection(db, actor.tenant, selection, foreign=foreign)
@@ -208,6 +208,9 @@ def confirm(db, actor, selection, *, foreign=False):
     batch = MatchBatch(tenant=actor.tenant, id=str(uuid4()), status="matched", evidence=evidence)
     db.add(batch)
     db.flush()
+    if attach_evidence is not None:
+        evidence = {**evidence, **attach_evidence(batch, evidence)}
+        batch.evidence = evidence
     db.add_all(BankClaim(tenant=actor.tenant, reference=ref, batch_id=batch.id) for ref in sorted(references))
     db.add_all(JournalClaim(tenant=actor.tenant, journal_id=jid, batch_id=batch.id) for jid in sorted(journal_ids))
     ledger.audit(db, actor, revision, "bank_batch_matched", batch.id, evidence=evidence)
