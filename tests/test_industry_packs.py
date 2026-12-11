@@ -26,7 +26,7 @@ def test_industry_pack_installs_prepares_and_stops_for_independent_close_review(
         assert client.post("/inventory/warehouses", headers=PREP, json={"code": "retail", "name": "Retail store"}).status_code == 201
         for action, qty, reference, extra in (
             ("opening", 10, "RETAIL-OPEN", {"amount_minor": 100000, "offset_account": "3000"}),
-            ("purchase", 10, "RETAIL-RECEIPT", {"amount_minor": 140000, "offset_account": "2000"}),
+            ("purchase", 10, "RETAIL-RECEIPT", {"amount_minor": 140000, "offset_account": "1000"}),
             ("issue", 5, "RETAIL-ISSUE", {}),
         ):
             post(client, client.post("/inventory/products/retail-lamp/drafts", headers=PREP, json={
@@ -36,6 +36,10 @@ def test_industry_pack_installs_prepares_and_stops_for_independent_close_review(
         post(client, client.post("/documents/invoice", headers=PREP, json={
             "direction": "sale", "number": "RETAIL-SALE", "booked": "2026-07-01",
             "party": "Synthetic retail customer", "currency": "INR", "total": "900.00",
+        }))
+        post(client, client.post("/documents/invoice", headers=PREP, json={
+            "direction": "purchase", "number": "RETAIL-FREIGHT", "booked": "2026-07-01",
+            "party": "Synthetic retail supplier", "currency": "INR", "total": "400.00",
         }))
     install = client.post("/workflows/" + manifest["slug"] + "/import", headers=PREP,
                           json={"expected_version": 0, "bundle": bundle})
@@ -54,9 +58,10 @@ def test_industry_pack_installs_prepares_and_stops_for_independent_close_review(
     else:
         [item] = packet["inventory"]["products"]
         assert item["quantity_units"] == 15 and item["stock_value_minor"] == 180000
-        assert ledger["liability"] - baseline["liability"] == 140000
+        assert ledger["liability"] - baseline["liability"] == 40000
         assert ledger["revenue"] - baseline["revenue"] == 90000
-        assert ledger["expense"] - baseline["expense"] == 60000
+        assert ledger["expense"] - baseline["expense"] == 100000
+        assert next(row["debit"] for row in ledger["accounts"] if row["code"] == "5290") == 60000
     assert client.post(path + "/advance", headers=PREP, json={"checkpoint": 1}).status_code == 403
     reviewed = client.post(path + "/advance", headers=APPROVER, json={"checkpoint": 1})
     assert reviewed.status_code == 200, reviewed.text

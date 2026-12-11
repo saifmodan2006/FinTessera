@@ -6,7 +6,7 @@ These source packages install through the FinTessera workflow import endpoint an
 2. In **Workflows**, start the imported version and prepare the package. Review the trial balance, supporting checks and unresolved items. The firm example supplies an expected supplier invoice, and the retail example reads current company inventory when configured.
 3. Install the pack's `skill` directory in your agent client. Use a company-bound read credential and the listed MCP tools. A separate approver reviews the saved package in FinTessera.
 
-The retail fixture receives 10 units for ₹1,400 after 10 opening units valued at ₹1,000. A five-unit issue costs ₹600 and leaves 15 units valued at ₹1,800. The fixture also posts a ₹900 sale and ₹1,400 of supplier liability. The firm fixture deliberately omits one requested invoice. Run `python -m pytest tests/test_industry_packs.py` for the packaged workflow and approval checks.
+The retail fixture receives 10 units for ₹1,400 after 10 opening units valued at ₹1,000. A five-unit issue costs ₹600 and leaves 15 units valued at ₹1,800. The fixture also posts a ₹900 sale and a separate ₹400 supplier bill. The firm fixture deliberately omits one requested invoice. Run `python -m pytest tests/test_industry_packs.py` for the packaged workflow and approval checks.
 
 The packs prepare close evidence. Daily shop data feeds, client reminder delivery and production policy review remain open.
 
