@@ -62,6 +62,7 @@ test("managed company switching applies the selected ledger scope", async ({ pag
   await page.getByLabel("Username").fill(fixture.username);
   await page.getByLabel("Password", { exact: true }).fill(fixture.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Portfolio tasks" })).toBeVisible();
   const picker = page.getByLabel("Company", { exact: true });
   await expect(picker).toHaveValue(fixture.workspace);
   await picker.selectOption(fixture.client_company);
