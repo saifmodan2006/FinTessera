@@ -144,6 +144,7 @@ td:last-child,th:last-child { padding-right:19px; }
 .bank-row > strong { white-space:nowrap; }
 .candidate,.details { padding:12px 17px; margin:0; border-top:1px solid var(--line); }
 .candidate p,.details dd { margin:5px 0; }
+.details dd { overflow-wrap:anywhere; }
 .candidate .button { margin-top:11px; }
 .details dt { font-weight:700; margin-top:7px; }
 @media(max-width:1020px) { .reconcile-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
