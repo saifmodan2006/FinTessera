@@ -16,6 +16,13 @@ FinTessera connects source documents, accounting review, and verified journal en
 - [Reconcile a supplier or customer statement](STATEMENT-RECONCILIATION.html)
 - [Configure local Streamable HTTP](MCP-HTTP.html) or [review the pinned external accounting skill](EXTERNAL-SKILLS.html)
 
+## Industry workflows
+
+- [Review Stripe settlements and Shopify invoices](ECOMMERCE-SETTLEMENTS.html)
+- [Monitor firm portfolio tasks](FIRM-PORTFOLIO-TASKS.html) and [install firm and retail close packs](https://github.com/saifmodan2006/FinTessera/tree/v0.11.0/industry-packs)
+- [Configure selected-file Google Drive intake](DRIVE-COLLECTION.html) or [replay a dated statutory evidence check](STATUTORY-RULES.html)
+- [Review independent accounting evidence](ACCOUNTING-REVIEW-0.11.html)
+
 ## Build and contribute
 
 - [AI provider configuration](AGENT-ECOSYSTEM-0.4.html#providers)
