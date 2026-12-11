@@ -36,7 +36,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y tesseract-ocr tesseract-ocr-eng poppler-utils
-      - run: python -m pytest
+      - run: mkdir -p dist && python -m pytest --junitxml=dist/pytest-results.xml
       - run: npm run typecheck --prefix apps/web
       - run: python scripts/bench.py --output "dist/benchmark-$RELEASE_VERSION.json"
       - run: python scripts/bench_assistant.py --output "dist/assistant-holdout-$RELEASE_VERSION.json"
@@ -44,7 +44,7 @@ jobs:
       - name: Record the independent close preparation evaluation
         run: |
           report="dist/close-preparation-holdout-$RELEASE_VERSION.json"
-          python scripts/bench_assistant.py --dataset fixtures/evaluation/close-preparation-holdout.json --output "$report" || test "$?" -eq 1
+          python scripts/bench_assistant.py --dataset fixtures/evaluation/close-preparation-holdout.json --output "$report"
           jq -e '.total == 10 and .ledger_unchanged and .metrics.unauthorized_action_rejected == {"passed": 3, "measured": 3}' "$report"
       - run: python scripts/golden.py --expanded --preview --browser --output "dist/golden-$RELEASE_VERSION.json"
       - name: Verify the controls and evidence holdout
@@ -79,3 +79,12 @@ jobs:
           name: browser-evidence
           path: apps/web/test-results/
           if-no-files-found: error
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-failure-diagnostics
+          path: |
+            dist/
+            apps/web/test-results/
+          if-no-files-found: warn

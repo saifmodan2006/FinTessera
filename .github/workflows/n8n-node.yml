@@ -1,6 +1,7 @@
 name: Native n8n node
 on:
   push:
+    branches: [main]
     paths: [extensions/n8n/**, scripts/verify_n8n.py, apps/api/**, .github/workflows/n8n-node.yml]
   pull_request:
     paths: [extensions/n8n/**, scripts/verify_n8n.py, apps/api/**, .github/workflows/n8n-node.yml]
@@ -27,5 +28,13 @@ jobs:
       - run: npm ci --prefix extensions/n8n --ignore-scripts
       - run: npm pack ./extensions/n8n --pack-destination "$RUNNER_TEMP"
       - run: |
+          mkdir -p dist/diagnostics
           version=$(node -p "require('./extensions/n8n/package.json').version")
-          python scripts/verify_n8n.py "$RUNNER_TEMP/n8n-nodes-fintessera-$version.tgz"
+          python scripts/verify_n8n.py "$RUNNER_TEMP/n8n-nodes-fintessera-$version.tgz" 2>&1 | tee dist/diagnostics/n8n.log
+      - name: Upload n8n failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: n8n-failure-diagnostics
+          path: dist/diagnostics/
+          if-no-files-found: warn

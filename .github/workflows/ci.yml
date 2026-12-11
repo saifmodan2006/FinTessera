@@ -1,5 +1,8 @@
 name: FinTessera checks
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -22,7 +25,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y tesseract-ocr tesseract-ocr-eng poppler-utils
-      - run: python -m pytest
+      - run: mkdir -p dist && python -m pytest --junitxml=dist/pytest-results.xml
       - name: Verify the pinned external vendor statement reference
         run: python -m fintessera reviewed-skill --name vendor-statement-reconciliation --review-dir "$RUNNER_TEMP/accounting-references"
       - run: python -c "from tests.test_migration_verify import create_action_fixture; create_action_fixture()"
@@ -32,10 +35,8 @@ jobs:
           target: ${{ runner.temp }}/migration-target
       - run: python scripts/bench.py
       - name: Measure the frozen controls and evidence holdout
-        continue-on-error: true
         run: python scripts/bench_assistant.py --dataset fixtures/evaluation/controls-and-evidence-holdout.json --output dist/controls-and-evidence-holdout.json
       - name: Replay the previous close preparation holdout
-        continue-on-error: true
         run: python scripts/bench_assistant.py --dataset fixtures/evaluation/close-preparation-holdout.json --output dist/close-preparation-regression.json
       - run: python -m pip_audit -r requirements.lock --disable-pip --no-deps
       - run: npm ci --prefix apps/web
@@ -47,6 +48,7 @@ jobs:
       - run: python -m build
       - run: npm pack ./packages/sdk --pack-destination dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
         with:
           name: fintessera-preview
           path: |

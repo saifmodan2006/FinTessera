@@ -55,3 +55,13 @@ jobs:
           cd sdk-smoke
           npm install "${archive[0]}"
           node --input-type=module -e 'import { FinTessera } from "fintessera"; if (typeof FinTessera !== "function") process.exit(1)'
+      - name: Upload installation failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: install-failure-${{ matrix.os }}
+          path: |
+            dist/
+            sdk-smoke/package.json
+            sdk-smoke/package-lock.json
+          if-no-files-found: warn

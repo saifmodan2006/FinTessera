@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1 stabilization preview
+
+- Route requests for journal sources behind profit and loss to the financial report evidence check.
+- Make the deterministic close preparation and controls holdouts required checks and retain failure diagnostics.
+- Run branch checks for pull requests and main without duplicate feature-branch push runs.
+
 ## 0.11.0 developer preview
 
 - Reconcile itemized Stripe INR payouts to posted bank and journal evidence, and review Shopify order exports against selected sales invoices.
