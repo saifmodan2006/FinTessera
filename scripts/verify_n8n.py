@@ -7,6 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from accounting_modules_acceptance import run as verify_accounting_modules
 from golden import PREP, READER, ROOT, request, wait_ready
 
 ORIGIN = "http://127.0.0.1:18502"
@@ -55,6 +56,9 @@ def execute(pack: Path, scratch: Path):
     })
     request(ORIGIN, f"/workflow-runs/{close['id']}/advance", token=PREP, payload={"checkpoint": 0})
     for example in sorted(EXAMPLES.glob("*.json")):
+        if example.stem == "verified-accounting-modules":
+            verify_accounting_modules(ORIGIN)
+            [asset] = request(ORIGIN, "/assets?through=2027-03-31", token=READER)["assets"]
         workflow = json.loads(example.read_text())
         for node in workflow["nodes"]:
             if node["type"].startswith("n8n-nodes-fintessera."):
@@ -63,6 +67,8 @@ def execute(pack: Path, scratch: Path):
                     node["parameters"]["identifier"] = journal["id"]
                 elif node["parameters"]["operation"] == "close":
                     node["parameters"]["identifier"] = close["id"]
+                elif node["parameters"]["operation"] == "assetSchedule":
+                    node["parameters"]["identifier"] = asset["id"]
         (fixtures / "workflow.json").write_text(json.dumps(workflow))
         subprocess.run([*base, IMAGE, "import:workflow", "--input=/test/workflow.json"], check=True)
         run = subprocess.run([*base, IMAGE, "execute", f"--id={workflow['id']}", "--rawOutput"],
@@ -91,6 +97,14 @@ def execute(pack: Path, scratch: Path):
     assert cash["activity_minor"]["operating"] == 450_000 and cash["status"] == "reconciled"
     budget = {line["account"]: line for line in seen["Get budget variance"]["accounts"]}
     assert budget["4000"]["actual_minor"] == 1_850_000 and budget["4000"]["variance_minor"] == -150_000
+    [asset] = seen["Read fixed assets"]["assets"]
+    assert asset["book_value_minor"] == 9_840_000
+    assert seen["Read depreciation schedule"]["projected_schedule"][0]["planned_minor"] == 2_160_000
+    [item] = seen["Read inventory valuation"]["products"]
+    assert item["quantity_units"] == 15 and item["stock_value_minor"] == 180_000
+    assert any(row["state"] == "resolved" for row in seen["Read accounting cases"]["records"])
+    stripe = seen["Read Stripe payout"]
+    assert stripe["status"] == "matched" and stripe["evidence"]["bank_net_minor"] == 875_000
     print(json.dumps({"n8n_image": IMAGE, "installed_native_package": True,
                       "trial_balance_minor": trial["debits"], "verified_operations": sorted(seen)}))
 
