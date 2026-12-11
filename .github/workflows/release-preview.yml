@@ -36,7 +36,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y tesseract-ocr tesseract-ocr-eng poppler-utils
-      - run: python -m pytest
+      - run: mkdir -p dist && python -m pytest --junitxml=dist/pytest-results.xml
       - run: npm run typecheck --prefix apps/web
       - run: python scripts/bench.py --output "dist/benchmark-$RELEASE_VERSION.json"
       - run: python scripts/bench_assistant.py --output "dist/assistant-holdout-$RELEASE_VERSION.json"

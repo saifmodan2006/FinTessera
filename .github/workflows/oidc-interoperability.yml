@@ -19,4 +19,13 @@ jobs:
           node-version: "24"
       - run: python -m pip install -r requirements.lock
       - run: python -m pip install --no-deps -e .
-      - run: python scripts/verify_oidc_provider.py
+      - run: |
+          mkdir -p dist/diagnostics
+          python scripts/verify_oidc_provider.py 2>&1 | tee dist/diagnostics/oidc.log
+      - name: Upload identity verification failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: oidc-failure-diagnostics
+          path: dist/diagnostics/
+          if-no-files-found: warn

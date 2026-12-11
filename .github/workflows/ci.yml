@@ -25,7 +25,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y tesseract-ocr tesseract-ocr-eng poppler-utils
-      - run: python -m pytest
+      - run: mkdir -p dist && python -m pytest --junitxml=dist/pytest-results.xml
       - name: Verify the pinned external vendor statement reference
         run: python -m fintessera reviewed-skill --name vendor-statement-reconciliation --review-dir "$RUNNER_TEMP/accounting-references"
       - run: python -c "from tests.test_migration_verify import create_action_fixture; create_action_fixture()"
