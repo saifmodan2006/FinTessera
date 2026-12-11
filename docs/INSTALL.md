@@ -13,7 +13,7 @@ Use Python 3.12 for the local accounting service and Node.js 24 for the browser 
 
 ## Workspace quick start
 
-    git clone --branch v0.11.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
+    git clone --branch v0.11.1 --depth 1 https://github.com/saifmodan2006/FinTessera.git
     cd FinTessera
     docker compose up -d --build --wait
 
@@ -30,7 +30,7 @@ The diagnostics leave the database unchanged, redact credentials, and return exi
 In an activated Python 3.12 virtual environment, run these commands against the extracted release source and wheel.
 
     python -m pip install -r requirements.lock
-    python -m pip install --no-deps ./fintessera-0.11.0-py3-none-any.whl
+    python -m pip install --no-deps ./fintessera-0.11.1-py3-none-any.whl
     fintessera demo
 
 For a local API session, set FINTESSERA_DEMO to 1 and run fintessera serve. In a second terminal set FINTESSERA_TOKEN to the documented synthetic reader credential before running fintessera reports. The FastAPI reference is available at [local OpenAPI docs](http://127.0.0.1:8088/docs).
@@ -45,6 +45,6 @@ Use `fintessera mcp-http` for the optional loopback transport with a managed rea
 
 ## JavaScript and TypeScript SDK
 
-    npm install ./fintessera-0.11.0.tgz
+    npm install ./fintessera-0.11.1.tgz
 
 Use [the SDK example](https://github.com/saifmodan2006/FinTessera/tree/main/packages/sdk) to connect to the loopback API. Local tarball installation is the supported preview path while npm registry publication is pending.

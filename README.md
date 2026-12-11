@@ -17,7 +17,7 @@ FinTessera is a local-first accounting automation preview. Turn a structured inv
 Requires Docker with Compose.
 
 ```sh
-git clone --branch v0.11.0 --depth 1 https://github.com/saifmodan2006/FinTessera.git
+git clone --branch v0.11.1 --depth 1 https://github.com/saifmodan2006/FinTessera.git
 cd FinTessera
 docker compose up -d --build --wait
 ```

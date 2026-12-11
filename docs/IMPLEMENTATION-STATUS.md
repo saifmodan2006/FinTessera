@@ -1,5 +1,11 @@
 # Implementation status
 
+## 0.11.1 stabilization in progress
+
+- The `supporting-entries` close preparation scenario previously selected audit and financial reporting. It now selects financial reporting followed by report evidence, preserving the benchmark's original expected results. A synthetic container run passed all 10 scenarios.
+- Recent historical failures included Stripe bank-reference overflow, an unsupported inventory funding account in the retail fixture, and an incorrect Google Drive parser fixture. Their fixes are present in the v0.11.0 baseline. Hosted stabilization verification is in progress.
+- Local `python -m pytest` could not collect tests with the default Python 3.15 installation because project dependencies are unavailable. The hosted Python 3.12 check provides the full test environment.
+
 ## 0.11.0 developer preview
 
 - GitHub published the preview from `1711164c871065ea4ed4fa5820c626ef54813480`. All 18 checksum entries and the manifest matched anonymous downloads. The downloaded SDK installed in a clean Node project. The exact v0.10.0 tag also passed a fresh baseline replay. [Public release](https://github.com/saifmodan2006/FinTessera/releases/tag/v0.11.0) · [Baseline replay](https://github.com/saifmodan2006/FinTessera/actions/runs/48734914208)
