@@ -8,8 +8,9 @@ from typing import Annotated
 from uuid import UUID
 
 from pydantic import Field
+from sqlalchemy import select
 
-from . import ledger, subledger
+from . import inventory, ledger, subledger
 from .schemas import Input, PostingDate, to_minor_or_zero
 
 ORDER_NAME = re.compile(r"[#A-Za-z0-9][A-Za-z0-9_.#/-]{0,79}")
@@ -27,6 +28,8 @@ class OrderExport(Input):
     csv_text: Annotated[str, Field(min_length=1, max_length=100_000)]
     through: PostingDate
     invoices: Annotated[dict[str, UUID], Field(max_length=50)] = Field(default_factory=dict)
+    stock_issues: Annotated[dict[str, list[UUID]], Field(max_length=50)] = Field(default_factory=dict)
+    sku_mapping: Annotated[dict[str, inventory.Code], Field(max_length=500)] = Field(default_factory=dict)
 
 
 def parse_orders(raw):
@@ -72,7 +75,55 @@ def review(db, tenant, report):
     orders = parse_orders(report.csv_text)
     if report.invoices.keys() - orders.keys() or len(set(report.invoices.values())) != len(report.invoices):
         raise ledger.LedgerError("A posted invoice may be assigned to only one order in the export", 422)
+    selected = [str(identifier) for identifiers in report.stock_issues.values() for identifier in identifiers]
+    if report.stock_issues.keys() - orders.keys() or len(selected) > 500 or len(selected) != len(set(selected)):
+        raise ledger.LedgerError("Assign each stock issue to one order only", 422)
+    issues = list(db.scalars(select(inventory.StockEntry).where(
+        inventory.StockEntry.tenant == tenant, inventory.StockEntry.journal_id.in_(selected),
+        inventory.StockEntry.booked <= report.through, inventory.StockEntry.action == "issue",
+    ))) if selected else []
+    reversals = set(db.scalars(select(inventory.StockEntry.reversal_of).where(
+        inventory.StockEntry.tenant == tenant, inventory.StockEntry.reversal_of.in_(selected),
+        inventory.StockEntry.booked <= report.through,
+    ))) if selected else set()
+    issue_by_id = {issue.journal_id: issue for issue in issues if issue.journal_id not in reversals}
     for name, order in orders.items():
+        order["missing_sku_lines"] = sum(line["sku"] is None for line in order["lines"])
+        quantities = {}
+        for line in order["lines"]:
+            if line["sku"]:
+                quantities[line["sku"]] = quantities.get(line["sku"], 0) + line["quantity_units"]
+        assigned = report.stock_issues.get(name, [])
+        movements = [issue_by_id.get(str(identifier)) for identifier in assigned]
+        evidence = []
+        for movement in movements:
+            if movement is None:
+                continue
+            item = inventory.product(db, tenant, movement.sku)
+            verification = ledger.verification(db, tenant, movement.journal_id)
+            if verification["status"] != "verified":
+                raise ledger.LedgerError("The selected inventory journal failed verification", 409)
+            evidence.append({"journal_id": movement.journal_id, "sku": movement.sku,
+                             "quantity_units": -movement.quantity_delta, "quantity_digits": item.definition["quantity_digits"],
+                             "cogs_minor": -movement.value_delta, "digest": verification["observed_digest"]})
+        actual = {}
+        for movement in evidence:
+            sku = movement["sku"]
+            actual[sku] = actual.get(sku, 0) + movement["quantity_units"]
+        expected = {}
+        for sku, quantity in quantities.items():
+            mapped = report.sku_mapping.get(sku, sku)
+            product = db.get(inventory.Product, (tenant, mapped))
+            if product is not None:
+                expected[mapped] = expected.get(mapped, 0) + quantity * 10 ** product.definition["quantity_digits"]
+        mapped_count = sum(db.get(inventory.Product, (tenant, report.sku_mapping.get(sku, sku))) is not None for sku in quantities)
+        order["inventory"] = {
+            "status": ("unavailable" if len(evidence) != len(assigned) else
+                       "missing_sku" if order["missing_sku_lines"] or mapped_count != len(quantities) else
+                       "unassigned" if not assigned else
+                       "matched" if expected == actual else "quantity_difference"),
+            "expected_units": expected, "issues": evidence, "cogs_minor": sum(row["cogs_minor"] for row in evidence),
+        }
         identifier = report.invoices.get(name)
         order["invoice_status"] = "missing_invoice"
         order["missing_sku_lines"] = sum(line["sku"] is None for line in order["lines"])

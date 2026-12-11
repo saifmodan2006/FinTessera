@@ -8,7 +8,8 @@ import type { Api } from "./types";
 type Invoice = { id: string; number: string; total: number; direction: string; fx?: unknown };
 type Order = { order_number: string; financial_status: string; total_minor: number; shipping_minor: number;
   tax_minor: number; discount_minor: number; invoice_status: string; invoice_difference_minor?: number;
-  invoice?: Invoice; missing_sku_lines: number; lines: { sku: string | null; quantity_units: number }[] };
+  invoice?: Invoice; missing_sku_lines: number; lines: { sku: string | null; quantity_units: number }[];
+  inventory: { status: string; cogs_minor: number; issues: {journal_id: string}[] } };
 type Report = { orders: Order[]; order_total_minor: number };
 
 export function ShopifyReview({ api }: { api: Api }) {
@@ -24,11 +25,18 @@ export function ShopifyReview({ api }: { api: Api }) {
     const links = Object.fromEntries((report?.orders || []).map(order => [
       order.order_number, data.get("invoice-" + order.order_number),
     ]).filter(([, value]) => Boolean(value)));
+    const stockIssues = Object.fromEntries((report?.orders || []).map(order => [
+      order.order_number, String(data.get("stock-" + order.order_number) || "").split(/[\s,]+/).filter(Boolean),
+    ]).filter(([, value]) => (value as string[]).length));
+    const skuMapping = Object.fromEntries((report?.orders || []).flatMap(order => order.lines)
+      .filter(line => line.sku && data.get("sku-" + line.sku))
+      .map(line => [line.sku, data.get("sku-" + line.sku)]));
     setBusy(true);
     setError("");
     try {
       const [next, choices] = await Promise.all([
-        api<Report>("/commerce/shopify/review", json({ csv_text: data.get("csv"), through, invoices: links })),
+        api<Report>("/commerce/shopify/review", json({ csv_text: data.get("csv"), through, invoices: links,
+          stock_issues: stockIssues, sku_mapping: skuMapping })),
         api<Invoice[]>("/invoices?through=" + through),
       ]);
       setReport(next);
@@ -59,6 +67,13 @@ export function ShopifyReview({ api }: { api: Api }) {
           <p>Shopify payment status {order.financial_status.replaceAll("_", " ")}. Shipping {money(order.shipping_minor)}. Tax {money(order.tax_minor)}.
             Discount {money(order.discount_minor)}. {order.missing_sku_lines > 0 && `${order.missing_sku_lines} line items have no SKU.`}</p>
           <ul>{order.lines.map((line, index) => <li key={index}>{line.quantity_units} × {line.sku || "Unspecified SKU"}</li>)}</ul>
+          {Array.from(new Set(order.lines.map(line => line.sku).filter((sku): sku is string => !!sku)))
+            .map(sku => <label key={sku}>Inventory SKU for {sku}<input name={"sku-" + sku} defaultValue={sku} maxLength={40} /></label>)}
+          <label>Posted stock issue journal IDs for {order.order_number}
+            <input name={"stock-" + order.order_number} defaultValue={order.inventory.issues.map(issue => issue.journal_id).join(", ")}
+              placeholder="UUIDs separated by commas" />
+          </label>
+          <p>Inventory {order.inventory.status.replaceAll("_", " ")} · Posted issue cost {money(order.inventory.cogs_minor)}</p>
           <label>Sales invoice for {order.order_number}<select name={"invoice-" + order.order_number} defaultValue={order.invoice?.id || ""}>
             <option value="">Choose a sales invoice</option>
             {invoices.map(invoice => <option key={invoice.id} value={invoice.id}>{invoice.number} · {money(invoice.total)}</option>)}
