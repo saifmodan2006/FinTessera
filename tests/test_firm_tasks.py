@@ -61,4 +61,3 @@ def test_portfolio_task_counts_use_explicit_company_grants(url):
             organizations.change_read_grant(db, home, "fixture-accountant", retail, enable=False)
         assert {row["id"] for row in client.get(route, headers=member).json()["companies"]} == {home, services}
     engine.dispose()
-

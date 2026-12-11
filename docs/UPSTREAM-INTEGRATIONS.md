@@ -1,5 +1,17 @@
 # Upstream integration review
 
+## Industry expansion source checks
+
+The repository and license checks below record the upstream snapshots inspected for the industry preview. Existing compatibility tests cover the pinned OPEN reference and FinTessera's own fixture adapters. Executable integrations require separate runtime and authorization evidence.
+
+| Upstream snapshot | License checked | Integration status |
+| --- | --- | --- |
+| [OpenAccountant Skills](https://github.com/openaccountant/skills/tree/f5abe381f24b5b7d59f1d0b4a825b14494ff2034) | MIT | Reference catalog. No upstream code executes. |
+| [OPEN Finance Skills](https://github.com/bankopen/finance-skills/tree/8cbec39ce6c121c8d91cd637e8e09f2ba812e5f4) | MIT | The existing digest-pinned supplier statement reference maps to FinTessera's tenant-scoped comparison. |
+| [ComplyEaze Bridge](https://github.com/ComplyEaze/bridge/tree/f0febb9c0af3425f19572ad4670b9cf3b86302b6) | Apache-2.0 | Candidate for separately authorized TallyPrime read verification. |
+| [ERPNext](https://github.com/frappe/erpnext/tree/15e34ae0c8e0ed108a5d825ac7736de409cb9ad8) | GPL-3.0 | The official API adapter remains fixture-verified. A populated sandbox is pending. |
+| [Odoo Community](https://github.com/odoo/odoo/tree/82139e809131a3e0407c61e5bfa1623cf2208e4c) | LGPL-3.0 | External API candidate. |
+
 Initial documentation review on 6 December 2026. No upstream source was incorporated. Projects marked deferred still require a pinned source and security review before adoption.
 
 | Project | Published licensing to verify at adoption | Decision |

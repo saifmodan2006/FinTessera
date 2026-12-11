@@ -9,4 +9,3 @@ These source packages install through the FinTessera workflow import endpoint an
 The retail fixture receives 10 units for ₹1,400 after 10 opening units valued at ₹1,000. A five-unit issue costs ₹600 and leaves 15 units valued at ₹1,800. The fixture also posts a ₹900 sale and a separate ₹400 supplier bill. The firm fixture deliberately omits one requested invoice. Run `python -m pytest tests/test_industry_packs.py` for the packaged workflow and approval checks.
 
 The packs prepare close evidence. Daily shop data feeds, client reminder delivery and production policy review remain open.
-

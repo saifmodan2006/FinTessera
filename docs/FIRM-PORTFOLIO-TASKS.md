@@ -7,4 +7,3 @@ Switch to an authorized company to inspect its financial reports or evidence. Ac
 The synthetic three-company scenario includes a practice, a retail client with a missing-document case, and a services client with a close packet waiting for review. A fourth company remains outside the accountant's grants. The test verifies that a revoked client disappears from the table on the next request.
 
 Run `python -m pytest tests/test_firm_tasks.py tests/test_organizations.py`. Dedicated client-facing request submission and reminder delivery remain open.
-

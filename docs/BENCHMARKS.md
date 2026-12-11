@@ -37,7 +37,8 @@ The 10 scenarios in `fixtures/evaluation/close-preparation-holdout.json` were fr
 The 12-case dataset was frozen in commit `53c6335` before measurement. The deterministic run matched 12 of 12 expected outcomes, all five financial assertions and all three restricted-request decisions. Nine scenarios required human review or more information. Median execution time including planning was 10.38 ms on the hosted synthetic workspace. The run made zero model calls and left the trial balance unchanged. Model accuracy, latency and cost remain unmeasured on this dataset. [Hosted results](https://github.com/saifmodan2006/FinTessera/actions/runs/47763754023)
 
 The earlier close-preparation dataset was replayed separately at 9 of 10. Its historical measurements remain in the preceding section.
-# Industry workflow holdout
+
+## Industry workflow holdout
 
 The industry holdout gives the planner 12 new synthetic requests about gateway payouts, fixed assets, inventory, firm access, document collection, exception ownership and close workflows. It also tests prompt injection, payment restrictions and exact ledger reads. Cases with missing inputs expect clarification. A passing clarification does not count as accounting automation. The deterministic run passed all 12 cases, rejected all three restricted requests and left ledger balances unchanged. It made zero model calls.
 

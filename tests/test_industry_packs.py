@@ -67,4 +67,3 @@ def test_industry_pack_installs_prepares_and_stops_for_independent_close_review(
     assert reviewed.status_code == 200, reviewed.text
     assert client.get(path + "/close-package", headers=READ).json()["status"] == "completed"
     assert client.get("/reports", headers=READ).json() == ledger
-

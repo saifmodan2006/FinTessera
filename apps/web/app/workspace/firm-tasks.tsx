@@ -32,4 +32,3 @@ export function FirmTasks({ api, version }: { api: Api; version: number }) {
     </>}</Resource>}
   </section>;
 }
-

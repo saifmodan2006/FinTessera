@@ -35,4 +35,3 @@ def summary(db, actor, as_of):
             "companies": [{**company, **counts.get(company["id"], empty),
                            "close_reviews": reviews.get(company["id"], 0),
                            "schedule_exceptions": exceptions.get(company["id"], 0)} for company in companies]}
-
