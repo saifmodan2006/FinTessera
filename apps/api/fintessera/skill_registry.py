@@ -21,6 +21,7 @@ PROCEDURES = {
     "cash-forecast-review": ("ledger:read", "get_cash_forecast"),
     "fixed-asset-review": ("ledger:read", "get_fixed_asset_report"),
     "inventory-valuation-review": ("ledger:read", "get_inventory_valuation"),
+    "stripe-payout-review": ("ledger:read", "get_stripe_payout"),
     "foreign-invoice-quote": ("ledger:read", "quote_foreign_amount"),
     "foreign-settlement": ("preparer", "foreign settlement review and preparation"),
     "grouped-bank-review": ("preparer", "grouped bank matching"),
