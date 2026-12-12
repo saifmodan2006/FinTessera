@@ -2,7 +2,7 @@
 
 ## Report evidence keyboard navigation
 
-- At a 390 px viewport, tracing a report row moves keyboard focus into the selected journal evidence. The return button restores focus to the originating row, including when two contributions refer to the same journal. A synthetic Chromium browser test checks focus, visibility, the journal shown and axe results. The report contributions and trial balance use distinct accessible table region names.
+- At a 390 px viewport, tracing a report row moves keyboard focus into the selected journal evidence. The return button restores focus to the originating row, including when two contributions refer to the same journal. A synthetic Chromium browser test checks focus, visibility, the journal shown and axe results. The report contributions and trial balance use distinct accessible table region names. Closing the report evidence clears its selection. Tracing another journal shows a loading status until that journal’s evidence is ready.
 
 ## 0.11.1 stabilization preview
 

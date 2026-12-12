@@ -496,8 +496,12 @@ function Reports({ api, version }: { api: Api; version: number }) {
           ["Total", "", money(data.debits), money(data.credits), ""],
         ]} empty="No account balances available." /></section>
     </>}</Resource>
-    <details className="panel" onToggle={event => setEvidenceOpen(event.currentTarget.open)}>
-      <summary className="panel-heading">Report evidence</summary>
+    <details className="panel" open={evidenceOpen}>
+      <summary className="panel-heading" onClick={event => {
+        event.preventDefault();
+        if (evidenceOpen) setSelected(undefined);
+        setEvidenceOpen(!evidenceOpen);
+      }}>Report evidence</summary>
       {evidenceOpen && <Resource<{totals: Totals; truncated: boolean; contribution_limit: number;
         contributions: {account: string; journal: string; booked: string; debit_minor: number; credit_minor: number}[]}>
         api={api} path={"/reports/evidence" + query} version={version}>{data => <>
@@ -511,7 +515,8 @@ function Reports({ api, version }: { api: Api; version: number }) {
                 onClick={event => setSelected({ journalId: item.journal, trigger: event.currentTarget })}>Trace journal</button>,
             ])} empty="No posted journals contribute to this report." />
           {selected && <section ref={evidencePanel} tabIndex={-1} className="detail-body" aria-label="Selected journal evidence">
-            <EvidenceTrace api={api} path={"/journals/" + selected.journalId + "/evidence-graph"} version={version} />
+            <EvidenceTrace key={selected.journalId} api={api}
+              path={"/journals/" + selected.journalId + "/evidence-graph"} version={version} />
             <button type="button" className="button" onClick={() => selected.trigger.focus()}>Back to report evidence</button>
           </section>}
         </>}</Resource>}
