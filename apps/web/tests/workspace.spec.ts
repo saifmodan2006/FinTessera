@@ -476,3 +476,60 @@ test("finds foreign invoice tools from the keyboard and previews an exact dated 
   expect(audit.violations).toEqual([]);
   await page.screenshot({path:testInfo.outputPath("foreign-invoice-quote.png"),fullPage:true});
 });
+
+test("traces and returns to the selected report row by keyboard at 390px", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/workspace?demo=1#reports");
+  await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+
+  async function tabTo(target: ReturnType<Page["getByRole"]>) {
+    for (let tab = 0; tab < 24; tab++) {
+      await page.keyboard.press("Tab");
+      if (await target.evaluate(element => element === document.activeElement)) return;
+    }
+    await expect(target).toBeFocused();
+  }
+
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await page.keyboard.press("Tab");
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  const summary = page.getByText("Report evidence", { exact: true });
+  await tabTo(summary);
+  await page.keyboard.press("Enter");
+
+  const contributions = page.getByRole("region", { name: "Report evidence contributions" });
+  const receipt = contributions.getByRole("row", { name: /^1000 2026-07-04/ })
+    .getByRole("button", { name: "Trace journal", exact: true });
+  await expect(receipt).toBeVisible();
+  await tabTo(receipt);
+  await page.keyboard.press("Enter");
+  const evidence = page.getByRole("region", { name: "Selected journal evidence" });
+  await expect(evidence.getByText("Studio Kaveri partial receipt", { exact: true })).toBeVisible();
+  await expect(evidence).toBeFocused();
+  await expect(evidence).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("report-journal-390.png") });
+
+  const back = evidence.getByRole("button", { name: "Back to report evidence" });
+  await page.keyboard.press("Tab");
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(receipt).toBeFocused();
+
+  // The same journal has a second contribution. Its trigger should work independently.
+  const otherContribution = contributions.getByRole("row", { name: /^1100 2026-07-04/ })
+    .getByRole("button", { name: "Trace journal", exact: true });
+  await tabTo(otherContribution);
+  await page.keyboard.press("Enter");
+  await expect(evidence).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(otherContribution).toBeFocused();
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const audit = await new AxeBuilder({ page }).include("#main-content").analyze();
+  expect(audit.violations).toEqual([]);
+});
