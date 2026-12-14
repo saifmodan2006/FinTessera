@@ -476,3 +476,119 @@ test("finds foreign invoice tools from the keyboard and previews an exact dated 
   expect(audit.violations).toEqual([]);
   await page.screenshot({path:testInfo.outputPath("foreign-invoice-quote.png"),fullPage:true});
 });
+
+async function tabTo(page: Page, target: ReturnType<Page["getByRole"]>, key = "Tab") {
+  for (let tab = 0; tab < 24; tab++) {
+    await page.keyboard.press(key);
+    if (await target.evaluate(element => element === document.activeElement)) return;
+  }
+  await expect(target).toBeFocused();
+}
+
+async function openReportEvidence(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/workspace?demo=1#reports");
+  await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await page.keyboard.press("Tab");
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  const summary = page.getByText("Report evidence", { exact: true });
+  await tabTo(page, summary);
+  await page.keyboard.press("Enter");
+  const contributions = page.getByRole("region", { name: "Report evidence contributions" });
+  await expect(contributions).toBeVisible();
+  return { summary, contributions };
+}
+
+test("traces and returns to the selected report row by keyboard at 390px", async ({ page }, testInfo) => {
+  const { summary, contributions } = await openReportEvidence(page);
+  const receipt = contributions.getByRole("row", { name: /^1000 2026-07-04/ })
+    .getByRole("button", { name: "Trace journal", exact: true });
+  await expect(receipt).toBeVisible();
+  await tabTo(page, receipt);
+  await page.keyboard.press("Enter");
+  const evidence = page.getByRole("region", { name: "Selected journal evidence" });
+  await expect(evidence.getByText("Studio Kaveri partial receipt", { exact: true })).toBeVisible();
+  await expect(evidence).toBeFocused();
+  await expect(evidence).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("report-journal-390.png") });
+
+  const back = evidence.getByRole("button", { name: "Back to report evidence" });
+  await page.keyboard.press("Tab");
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(receipt).toBeFocused();
+
+  // The same journal has a second contribution. Its trigger should work independently.
+  const otherContribution = contributions.getByRole("row", { name: /^1100 2026-07-04/ })
+    .getByRole("button", { name: "Trace journal", exact: true });
+  await tabTo(page, otherContribution);
+  await page.keyboard.press("Enter");
+  await expect(evidence).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(otherContribution).toBeFocused();
+
+  await tabTo(page, summary, "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(contributions).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(contributions).toBeVisible();
+  await expect(evidence).toHaveCount(0);
+  await tabTo(page, receipt);
+  await page.keyboard.press("Enter");
+  await expect(evidence).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(receipt).toBeFocused();
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const audit = await new AxeBuilder({ page }).include("#main-content").analyze();
+  expect(audit.violations).toEqual([]);
+});
+
+test("clears the old journal while the next report trace is loading", async ({ page }) => {
+  const { contributions } = await openReportEvidence(page);
+  const receipt = contributions.getByRole("row", { name: /^1000 2026-07-04/ })
+    .getByRole("button", { name: "Trace journal", exact: true });
+  const supplyInvoice = contributions.getByRole("row", { name: /^2000 2026-07-02/ })
+    .getByRole("button", { name: "Trace journal", exact: true });
+  const evidence = page.getByRole("region", { name: "Selected journal evidence" });
+  const originalJournal = evidence.getByText("Studio Kaveri partial receipt", { exact: true });
+
+  await tabTo(page, receipt);
+  await page.keyboard.press("Enter");
+  await expect(originalJournal).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(receipt).toBeFocused();
+  await tabTo(page, supplyInvoice);
+
+  let releaseResponse!: () => void;
+  const responseGate = new Promise<void>(resolve => { releaseResponse = resolve; });
+  await page.route("**/journals/*/evidence-graph", async route => {
+    await responseGate;
+    await route.continue();
+  }, { times: 1 });
+
+  try {
+    const request = page.waitForRequest(req => req.url().endsWith("/evidence-graph"));
+    await page.keyboard.press("Enter");
+    await request;
+    await expect(evidence).toBeFocused();
+    await expect(originalJournal).toHaveCount(0);
+    await expect(evidence.getByRole("status")).toContainText("Loading accounting records");
+  } finally {
+    releaseResponse();
+  }
+
+  await expect(evidence.getByText("Sundial Paper supply invoice", { exact: true })).toBeVisible();
+  await expect(originalJournal).toHaveCount(0);
+  await expect(evidence).toBeFocused();
+});

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronRight, CircleHelp, FileText,
   GitCompareArrows, LayoutGrid, ListChecks, LogOut, ShieldCheck, Upload, Wallet, Workflow, Cable, Receipt, Menu } from "lucide-react";
@@ -365,9 +365,9 @@ export function Resource<T>({api, path, version, children}: {api: Api; path: str
   return children(state.value);
 }
 
-export function Table({ headings, rows, empty }: { headings: string[]; rows: ReactNode[][]; empty: string }) {
+export function Table({ headings, rows, empty, label }: { headings: string[]; rows: ReactNode[][]; empty: string; label?: string }) {
   if (!rows.length) return <p className="empty">{empty}</p>;
-  return <div className="table-scroll" tabIndex={0} role="region" aria-label={`${headings[0]} table`}>
+  return <div className="table-scroll" tabIndex={0} role="region" aria-label={label ?? `${headings[0]} table`}>
     <table><thead><tr>{headings.map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
     <tbody>{rows.map((row, i) => <tr key={i}>{row.map((col, j) => <td key={j}>{col}</td>)}</tr>)}</tbody></table>
   </div>;
@@ -472,7 +472,12 @@ export function JournalLines({ lines }: { lines: Journal["lines"] }) {
 function Reports({ api, version }: { api: Api; version: number }) {
   const [through, setThrough] = useState("");
   const [evidenceOpen, setEvidenceOpen] = useState(false);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState<{ journalId: string; trigger: HTMLButtonElement }>();
+  const evidencePanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (selected) evidencePanel.current?.focus();
+  }, [selected]);
+
   const query = through ? "?through=" + encodeURIComponent(through) : "";
   return <>
     <label className="report-date">Through posting date <input type="date" value={through} onChange={event => {
@@ -491,8 +496,12 @@ function Reports({ api, version }: { api: Api; version: number }) {
           ["Total", "", money(data.debits), money(data.credits), ""],
         ]} empty="No account balances available." /></section>
     </>}</Resource>
-    <details className="panel" onToggle={event => setEvidenceOpen(event.currentTarget.open)}>
-      <summary className="panel-heading">Report evidence</summary>
+    <details className="panel" open={evidenceOpen}>
+      <summary className="panel-heading" onClick={event => {
+        event.preventDefault();
+        if (evidenceOpen) setSelected(undefined);
+        setEvidenceOpen(!evidenceOpen);
+      }}>Report evidence</summary>
       {evidenceOpen && <Resource<{totals: Totals; truncated: boolean; contribution_limit: number;
         contributions: {account: string; journal: string; booked: string; debit_minor: number; credit_minor: number}[]}>
         api={api} path={"/reports/evidence" + query} version={version}>{data => <>
@@ -500,13 +509,15 @@ function Reports({ api, version }: { api: Api; version: number }) {
             {data.truncated && <p>Showing the latest {data.contribution_limit} account and journal contributions.</p>}
             <button type="button" className="button" onClick={() => downloadJson("report-evidence.json", data)}>Download report evidence</button>
           </div>
-          <Table headings={["Account", "Posting date", "Debit", "Credit", "Evidence"]}
+          <Table headings={["Account", "Posting date", "Debit", "Credit", "Evidence"]} label="Report evidence contributions"
             rows={data.contributions.map(item => [item.account, item.booked, money(item.debit_minor), money(item.credit_minor),
               <button type="button" key={item.journal + item.account} className="button"
-                onClick={() => setSelected(item.journal)}>Trace journal</button>,
+                onClick={event => setSelected({ journalId: item.journal, trigger: event.currentTarget })}>Trace journal</button>,
             ])} empty="No posted journals contribute to this report." />
-          {selected && <section className="detail-body" aria-label="Selected journal evidence">
-            <EvidenceTrace api={api} path={"/journals/" + selected + "/evidence-graph"} version={version} />
+          {selected && <section ref={evidencePanel} tabIndex={-1} className="detail-body" aria-label="Selected journal evidence">
+            <EvidenceTrace key={selected.journalId} api={api}
+              path={"/journals/" + selected.journalId + "/evidence-graph"} version={version} />
+            <button type="button" className="button" onClick={() => selected.trigger.focus()}>Back to report evidence</button>
           </section>}
         </>}</Resource>}
     </details>
